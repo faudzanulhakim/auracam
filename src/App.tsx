@@ -20,6 +20,7 @@ const EFFECT_LIST: { id: EffectType; label: string; gestureTitle: string; gestur
   { id: "thumbsup", label: "Jempol", badge: "04", gestureTitle: "Jempol ke Atas", gestureDesc: "Memicu gelembung jempol & kilau emas" },
   { id: "balloons", label: "Balon", badge: "05", gestureTitle: "Dua Jari / Peace", gestureDesc: "Memicu balon warna-warni melayang" },
   { id: "confetti", label: "Konfeti", badge: "06", gestureTitle: "Telapak Terbuka (5 Jari)", gestureDesc: "Memicu ledakan konfeti pesta" },
+  { id: "fireworks", label: "Petasan", badge: "07", gestureTitle: "Dua Jempol ke Atas", gestureDesc: "Memicu ledakan petasan & kembang api" },
 ];
 
 type StatusKind = "idle" | "loading" | "ready" | "detected";

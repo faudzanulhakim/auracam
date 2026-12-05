@@ -4,7 +4,8 @@ export type EffectType =
   | "lasers"
   | "thumbsup"
   | "balloons"
-  | "confetti";
+  | "confetti"
+  | "fireworks";
 
 export interface NormalizedPoint {
   x: number;

@@ -76,6 +76,13 @@ export function classifyHands(hands: NormalizedPoint[][]): GestureResult {
     return { gesture: "hearts", origin: { x: cx, y: cy } };
   }
 
+  // Dua jempol ke atas -> Petasan / Kembang Api (ala iOS Reactions)
+  if (hands.length >= 2 && classifySingleHand(hands[0]) === "thumbsup" && classifySingleHand(hands[1]) === "thumbsup") {
+    const cx = (hands[0][4].x + hands[1][4].x) * 0.5;
+    const cy = (hands[0][4].y + hands[1][4].y) * 0.5;
+    return { gesture: "fireworks", origin: { x: cx, y: cy } };
+  }
+
   for (const lm of hands) {
     const g = classifySingleHand(lm);
     if (g) {
@@ -133,4 +140,5 @@ export const GESTURE_LABELS: Record<EffectType, string> = {
   thumbsup: "Jempol OK",
   balloons: "Balon",
   confetti: "Konfeti",
+  fireworks: "Petasan",
 };

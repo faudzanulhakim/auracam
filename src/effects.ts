@@ -7,6 +7,7 @@ const EFFECT_DURATION: Record<EffectType, number> = {
   thumbsup: 3.5,
   balloons: 4.6,
   confetti: 4.2,
+  fireworks: 4.6,
 };
 
 interface RainParticle {
@@ -72,13 +73,29 @@ interface ConfettiParticle {
   color: string;
 }
 
+interface FireworkSpark {
+  angle: number;
+  speed: number;
+  size: number;
+  hueOffset: number;
+}
+
+interface FireworkBurst {
+  cx: number;
+  cy: number;
+  delay: number;
+  hue: number;
+  sparks: FireworkSpark[];
+}
+
 type ActiveEffect =
   | { type: "rain"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: RainParticle[] }
   | { type: "hearts"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: HeartParticle[] }
   | { type: "lasers"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: LaserBeam[] }
   | { type: "thumbsup"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: ThumbsUpParticle[] }
   | { type: "balloons"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: BalloonParticle[] }
-  | { type: "confetti"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: ConfettiParticle[] };
+  | { type: "confetti"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: ConfettiParticle[] }
+  | { type: "fireworks"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: FireworkBurst[] };
 
 function rand(min: number, max: number): number {
   return min + Math.random() * (max - min);
@@ -242,6 +259,9 @@ export class EffectsEngine {
       case "confetti":
         this.active.push({ ...base, type: "confetti", particles: this.createConfettiParticles() });
         break;
+      case "fireworks":
+        this.active.push({ ...base, type: "fireworks", particles: this.createFireworkBursts() });
+        break;
     }
   }
 
@@ -352,6 +372,22 @@ export class EffectsEngine {
     }));
   }
 
+  private createFireworkBursts(): FireworkBurst[] {
+    const hues = [45, 342, 192, 135, 22, 285];
+    return Array.from({ length: 6 }, (_, i) => ({
+      cx: rand(0.18, 0.82),
+      cy: rand(0.18, 0.48),
+      delay: i * 0.55,
+      hue: hues[i % hues.length],
+      sparks: Array.from({ length: 42 }, (__, j) => ({
+        angle: (j / 42) * Math.PI * 2 + rand(-0.08, 0.08),
+        speed: rand(0.14, 0.34),
+        size: rand(2.2, 4.2),
+        hueOffset: rand(-18, 18),
+      })),
+    }));
+  }
+
   advance(dt: number): void {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const fx = this.active[i];
@@ -391,6 +427,9 @@ export class EffectsEngine {
           break;
         case "confetti":
           this.drawConfetti(ctx, w, h, dt, fx, alpha);
+          break;
+        case "fireworks":
+          this.drawFireworks(ctx, w, h, fx, alpha);
           break;
       }
       ctx.restore();
@@ -674,6 +713,71 @@ export class EffectsEngine {
       ctx.fillStyle = c.color;
       ctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
       ctx.restore();
+    }
+  }
+
+  private drawFireworks(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    fx: Extract<ActiveEffect, { type: "fireworks" }>,
+    alpha: number,
+  ): void {
+    const scale = Math.min(w, h);
+    ctx.globalCompositeOperation = "lighter";
+
+    for (const burst of fx.particles) {
+      const t = fx.elapsed - burst.delay;
+      if (t <= 0 || t > 1.75) continue;
+
+      const life = clamp(t / 1.75, 0, 1);
+      const burstAlpha = alpha * (1 - life * life);
+      const bx = burst.cx * w;
+      const by = burst.cy * h;
+
+      // Kilatan ledakan awal
+      if (t < 0.35) {
+        const flashR = scale * 0.14 * easeOutCubic(t / 0.35);
+        const flashA = (1 - t / 0.35) * 0.75 * alpha;
+        const grad = ctx.createRadialGradient(bx, by, 1, bx, by, flashR);
+        grad.addColorStop(0, `rgba(255, 255, 255, ${flashA})`);
+        grad.addColorStop(0.45, `hsla(${burst.hue}, 100%, 66%, ${flashA * 0.6})`);
+        grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(bx, by, flashR, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // Percikan api meluncur keluar dengan perlambatan udara & gravitasi
+      const drag = 1 - Math.exp(-t * 2.4);
+      const gravity = 0.085 * t * t * scale;
+      const tailT = Math.max(0, t - 0.06);
+      const tailDrag = 1 - Math.exp(-tailT * 2.4);
+      const tailGravity = 0.085 * tailT * tailT * scale;
+
+      ctx.lineCap = "round";
+      for (const s of burst.sparks) {
+        const distNow = s.speed * scale * 0.55 * drag;
+        const distPrev = s.speed * scale * 0.55 * tailDrag;
+        const sx = bx + Math.cos(s.angle) * distNow;
+        const sy = by + Math.sin(s.angle) * distNow + gravity;
+        const px = bx + Math.cos(s.angle) * distPrev;
+        const py = by + Math.sin(s.angle) * distPrev + tailGravity;
+        const hue = (burst.hue + s.hueOffset + 360) % 360;
+
+        ctx.strokeStyle = `hsla(${hue}, 100%, 72%, ${burstAlpha * 0.85})`;
+        ctx.lineWidth = s.size;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(255, 255, 255, ${burstAlpha * 0.9})`;
+        ctx.beginPath();
+        ctx.arc(sx, sy, s.size * 0.55, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 }
