@@ -373,20 +373,20 @@ export class EffectsEngine {
   }
 
   private createFireworkBursts(): FireworkBurst[] {
-    // 10 ledakan besar bertahap (ganda: cincin luar + inti dalam) di belakang badan & kepala
-    const hues = [42, 342, 192, 130, 18, 285, 54, 325, 165, 10];
-    return Array.from({ length: 10 }, (_, i) => ({
-      cx: rand(0.12, 0.88),
-      cy: rand(0.14, 0.52),
-      delay: i * 0.36,
+    // 12 ledakan besar bertahap dengan roket peluncur & cincin ganda di seluruh latar belakang
+    const hues = [42, 342, 192, 130, 18, 285, 54, 325, 165, 10, 48, 305];
+    return Array.from({ length: 12 }, (_, i) => ({
+      cx: rand(0.1, 0.9),
+      cy: rand(0.12, 0.48),
+      delay: i < 9 ? i * 0.3 : 2.7 + (i - 9) * 0.14,
       hue: hues[i % hues.length],
-      sparks: Array.from({ length: 72 }, (__, j) => {
-        const isInner = j >= 48;
+      sparks: Array.from({ length: 84 }, (__, j) => {
+        const isInner = j >= 54;
         return {
-          angle: ((j % 48) / (isInner ? 24 : 48)) * Math.PI * 2 + rand(-0.07, 0.07),
-          speed: isInner ? rand(0.14, 0.24) : rand(0.26, 0.48),
-          size: isInner ? rand(2.5, 4.0) : rand(3.0, 5.2),
-          hueOffset: isInner ? 140 + rand(-15, 15) : rand(-16, 16),
+          angle: ((j % 54) / (isInner ? 30 : 54)) * Math.PI * 2 + rand(-0.06, 0.06),
+          speed: isInner ? rand(0.16, 0.28) : rand(0.32, 0.58),
+          size: isInner ? rand(2.6, 4.2) : rand(3.2, 5.4),
+          hueOffset: isInner ? 150 + rand(-18, 18) : rand(-18, 18),
         };
       }),
     }));
@@ -729,29 +729,56 @@ export class EffectsEngine {
     fx: Extract<ActiveEffect, { type: "fireworks" }>,
     alpha: number,
   ): void {
-    // Redupkan latar belakang seperti langit malam agar ledakan petasan di belakang badan sangat kontras
-    ctx.fillStyle = `rgba(6, 8, 18, ${0.62 * alpha})`;
+    // Langit malam pekat di belakang badan agar cahaya roket & ledakan kontras maksimal
+    ctx.fillStyle = `rgba(4, 6, 16, ${0.68 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
     const scale = Math.min(w, h);
     ctx.globalCompositeOperation = "lighter";
+    const launchDur = 0.32;
 
     for (const burst of fx.particles) {
-      const t = fx.elapsed - burst.delay;
-      if (t <= 0 || t > 2.0) continue;
+      const sinceDelay = fx.elapsed - burst.delay;
+      if (sinceDelay < -launchDur || sinceDelay > 2.2) continue;
 
-      const life = clamp(t / 2.0, 0, 1);
-      const burstAlpha = alpha * (1 - life * life);
       const bx = burst.cx * w;
       const by = burst.cy * h;
 
-      // Kilatan cahaya ledakan besar yang menerangi area belakang
-      if (t < 0.45) {
-        const flashR = scale * 0.24 * easeOutCubic(t / 0.45);
-        const flashA = (1 - t / 0.45) * 0.85 * alpha;
+      // Fase 1: Roket meluncur cepat dari bawah sebelum meledak
+      if (sinceDelay < 0) {
+        const p = clamp((sinceDelay + launchDur) / launchDur, 0, 1);
+        const eased = easeOutCubic(p);
+        const startY = h * 0.98;
+        const ry = startY + (by - startY) * eased;
+        const tailY = startY + (by - startY) * Math.max(0, eased - 0.18);
+
+        ctx.strokeStyle = `hsla(${burst.hue}, 100%, 78%, ${0.85 * alpha})`;
+        ctx.lineWidth = 3;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(bx, tailY);
+        ctx.lineTo(bx, ry);
+        ctx.stroke();
+
+        ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * alpha})`;
+        ctx.beginPath();
+        ctx.arc(bx, ry, 3.5, 0, Math.PI * 2);
+        ctx.fill();
+        continue;
+      }
+
+      // Fase 2: Ledakan besar + kilatan langit + percikan ganda bercahaya
+      const t = sinceDelay;
+      const life = clamp(t / 2.2, 0, 1);
+      const burstAlpha = alpha * (1 - life * life);
+
+      if (t < 0.75) {
+        const flashR = scale * 0.38 * easeOutCubic(clamp(t / 0.4, 0, 1));
+        const flashA = (1 - t / 0.75) * 0.85 * alpha;
         const grad = ctx.createRadialGradient(bx, by, 2, bx, by, flashR);
         grad.addColorStop(0, `rgba(255, 255, 255, ${flashA})`);
-        grad.addColorStop(0.35, `hsla(${burst.hue}, 100%, 68%, ${flashA * 0.7})`);
+        grad.addColorStop(0.28, `hsla(${burst.hue}, 100%, 68%, ${flashA * 0.75})`);
+        grad.addColorStop(0.65, `hsla(${burst.hue}, 95%, 52%, ${flashA * 0.28})`);
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -759,25 +786,33 @@ export class EffectsEngine {
         ctx.fill();
       }
 
-      // Ekor percikan panjang + gravitasi + kelip akhir
-      const drag = 1 - Math.exp(-t * 2.2);
-      const gravity = 0.095 * t * t * scale;
-      const tailT = Math.max(0, t - 0.11);
-      const tailDrag = 1 - Math.exp(-tailT * 2.2);
-      const tailGravity = 0.095 * tailT * tailT * scale;
-      const flicker = t > 1.1 ? 0.6 + 0.4 * Math.sin(t * 36 + burst.cx * 20) : 1;
+      const drag = 1 - Math.exp(-t * 2.0);
+      const gravity = 0.11 * t * t * scale;
+      const tailT = Math.max(0, t - 0.14);
+      const tailDrag = 1 - Math.exp(-tailT * 2.0);
+      const tailGravity = 0.11 * tailT * tailT * scale;
+      const flicker = t > 1.05 ? 0.55 + 0.45 * Math.sin(t * 42 + burst.cx * 25) : 1;
 
       ctx.lineCap = "round";
       for (const s of burst.sparks) {
-        const distNow = s.speed * scale * 0.72 * drag;
-        const distPrev = s.speed * scale * 0.72 * tailDrag;
+        const distNow = s.speed * scale * 0.92 * drag;
+        const distPrev = s.speed * scale * 0.92 * tailDrag;
         const sx = bx + Math.cos(s.angle) * distNow;
         const sy = by + Math.sin(s.angle) * distNow + gravity;
         const px = bx + Math.cos(s.angle) * distPrev;
         const py = by + Math.sin(s.angle) * distPrev + tailGravity;
         const hue = (burst.hue + s.hueOffset + 360) % 360;
 
-        ctx.strokeStyle = `hsla(${hue}, 100%, 68%, ${burstAlpha * 0.85 * flicker})`;
+        // Halo luar percikan
+        ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${burstAlpha * 0.28 * flicker})`;
+        ctx.lineWidth = s.size * 2.4;
+        ctx.beginPath();
+        ctx.moveTo(px, py);
+        ctx.lineTo(sx, sy);
+        ctx.stroke();
+
+        // Ekor inti terang
+        ctx.strokeStyle = `hsla(${hue}, 100%, 74%, ${burstAlpha * 0.92 * flicker})`;
         ctx.lineWidth = s.size;
         ctx.beginPath();
         ctx.moveTo(px, py);
@@ -786,7 +821,7 @@ export class EffectsEngine {
 
         ctx.fillStyle = `rgba(255, 255, 255, ${burstAlpha * flicker})`;
         ctx.beginPath();
-        ctx.arc(sx, sy, s.size * 0.62, 0, Math.PI * 2);
+        ctx.arc(sx, sy, s.size * 0.65, 0, Math.PI * 2);
         ctx.fill();
       }
     }
