@@ -14,13 +14,13 @@ const SEGMENTER_MODEL_URL =
   "https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_segmenter/float16/latest/selfie_segmenter.tflite";
 
 const EFFECT_LIST: { id: EffectType; label: string; gestureTitle: string; gestureDesc: string; badge: string }[] = [
-  { id: "rain", label: "Hujan", badge: "01", gestureTitle: "Jempol ke Bawah (1 atau 2 tangan)", gestureDesc: "Memicu awan mendung & hujan deras" },
-  { id: "hearts", label: "Hati", badge: "02", gestureTitle: "Hati Dua Tangan", gestureDesc: "Memicu hujan ikon hati 3D merah" },
-  { id: "lasers", label: "Laser", badge: "03", gestureTitle: "Pose Rock (Telunjuk & Kelingking)", gestureDesc: "Memicu lampu sorot laser pesta" },
-  { id: "thumbsup", label: "Jempol", badge: "04", gestureTitle: "Jempol ke Atas", gestureDesc: "Memicu gelembung jempol & kilau emas" },
-  { id: "balloons", label: "Balon", badge: "05", gestureTitle: "Dua Jari / Peace", gestureDesc: "Memicu balon warna-warni melayang" },
-  { id: "confetti", label: "Konfeti", badge: "06", gestureTitle: "Telapak Terbuka (5 Jari)", gestureDesc: "Memicu ledakan konfeti pesta" },
-  { id: "fireworks", label: "Petasan", badge: "07", gestureTitle: "Dua Jempol ke Atas", gestureDesc: "Memicu ledakan petasan & kembang api" },
+  { id: "rain", label: "Hujan", badge: "01", gestureTitle: "Jempol ke Bawah", gestureDesc: "Awan mendung dan hujan turun" },
+  { id: "hearts", label: "Hati", badge: "02", gestureTitle: "Hati Dua Tangan", gestureDesc: "Hati merah melayang dari tangan" },
+  { id: "lasers", label: "Laser", badge: "03", gestureTitle: "Pose Rock (Telunjuk & Kelingking)", gestureDesc: "Sorot laser disko di belakang badan" },
+  { id: "thumbsup", label: "Jempol", badge: "04", gestureTitle: "Satu Jempol ke Atas", gestureDesc: "Gelembung jempol emas" },
+  { id: "balloons", label: "Balon", badge: "05", gestureTitle: "Dua Jari (Peace)", gestureDesc: "Balon warna-warni melayang naik" },
+  { id: "confetti", label: "Konfeti", badge: "06", gestureTitle: "Telapak Terbuka", gestureDesc: "Taburan konfeti pesta" },
+  { id: "fireworks", label: "Petasan", badge: "07", gestureTitle: "Dua Jempol ke Atas", gestureDesc: "Kembang api di belakang badan" },
 ];
 
 type StatusKind = "idle" | "loading" | "ready" | "detected";
@@ -117,7 +117,7 @@ export function App() {
   const [overlayOpen, setOverlayOpen] = useState(true);
   const [stateNote, setStateNote] = useState("");
   const [statusKind, setStatusKind] = useState<StatusKind>("idle");
-  const [statusText, setStatusText] = useState("Menunggu kamera");
+  const [statusText, setStatusText] = useState("Kamera mati");
 
   const [mirrorMode, setMirrorMode] = useState(true);
   const [showLandmarks, setShowLandmarks] = useState(false);
@@ -161,17 +161,17 @@ export function App() {
     (type: EffectType, origin: NormalizedPoint = { x: 0.5, y: 0.5 }, fromGesture = false) => {
       effectsRef.current?.trigger(type, origin, { fromGesture });
       setStatusKind("detected");
-      setStatusText(`Efek aktif: ${GESTURE_LABELS[type]}`);
+      setStatusText(GESTURE_LABELS[type]);
       setActiveFx(type);
 
       if (!fromGesture) {
         window.setTimeout(() => {
           if (!demoRef.current && mediaStreamRef.current) {
             setStatusKind("ready");
-            setStatusText("Kamera siap: coba gestur!");
+            setStatusText("Siap. Tunjukkan gestur");
           } else if (demoRef.current) {
             setStatusKind("ready");
-            setStatusText("Mode Demo: pilih efek di bawah");
+            setStatusText("Mode Demo · pilih efek");
           }
           setActiveFx(null);
         }, 1800);
@@ -183,7 +183,7 @@ export function App() {
   const loadModels = useCallback(async () => {
     if (handLandmarkerRef.current) return;
     setStatusKind("loading");
-    setStatusText("Memuat model gestur...");
+    setStatusText("Menyiapkan pelacak tangan...");
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const vision: any = await import(/* @vite-ignore */ VISION_BUNDLE_URL);
     const fileset = await vision.FilesetResolver.forVisionTasks(WASM_BASE_URL);
@@ -248,8 +248,8 @@ export function App() {
         setOverlayOpen(true);
         setStateNote(
           errorName === "NotAllowedError"
-            ? "Izin kamera ditolak. Aktifkan izin kamera di browser atau gunakan Mode Demo."
-            : "Gagal mengakses kamera di perangkat ini. Anda tetap bisa mencoba Mode Demo.",
+            ? "Akses kamera belum diizinkan. Buka izin kamera di browser atau pakai Mode Demo."
+            : "Kamera perangkat tidak terbaca. Anda masih bisa mencoba Mode Demo.",
         );
         return;
       }
@@ -257,10 +257,10 @@ export function App() {
       try {
         await loadModels();
         setStatusKind("ready");
-        setStatusText("Kamera siap: coba gestur!");
+        setStatusText("Siap. Tunjukkan gestur");
       } catch {
         setStatusKind("ready");
-        setStatusText("Kamera aktif (pemicu manual)");
+        setStatusText("Kamera aktif · tombol manual");
       }
     },
     [facingMode, loadModels],
@@ -270,7 +270,7 @@ export function App() {
     demoRef.current = true;
     setOverlayOpen(false);
     setStatusKind("ready");
-    setStatusText("Mode Demo: pilih efek di bawah");
+    setStatusText("Mode Demo · pilih efek");
   }, []);
 
   useEffect(() => {
@@ -416,7 +416,7 @@ export function App() {
               effects.release(activeGesture, fadeSec);
               activeGesture = null;
               setStatusKind("ready");
-              setStatusText("Kamera siap: coba gestur!");
+              setStatusText("Siap. Tunjukkan gestur");
               setActiveFx(null);
             }
 
@@ -509,7 +509,7 @@ export function App() {
     }
     const result = await recorder.capturePhoto();
     if (result) {
-      showCaptureToast("Foto siap disimpan", result.url, `auracam-${Date.now()}.${result.ext}`);
+      showCaptureToast("Foto siap", result.url, `auracam-${Date.now()}.${result.ext}`);
     }
   };
 
@@ -540,7 +540,7 @@ export function App() {
       setIsRecording(false);
       const result = await recorder.stop();
       if (result) {
-        showCaptureToast("Video siap disimpan", result.url, `auracam-${Date.now()}.${result.ext}`);
+        showCaptureToast("Rekaman siap", result.url, `auracam-${Date.now()}.${result.ext}`);
       }
     }
   };
@@ -561,16 +561,16 @@ export function App() {
         <section className="state-overlay" aria-live="polite">
           <div className="state-card">
             <div className="state-badge">AURACAM</div>
-            <h1>Siapkan Kamera &amp; Gestur Tangan</h1>
+            <h1>Kamera Siap Reaksi</h1>
             <p>
-              Arahkan gestur tangan ke kamera untuk memicu efek hujan, hati 3D, laser pesta, balon, dan konfeti secara langsung.
+              Beri isyarat tangan di depan lensa untuk memunculkan hujan, hati, sorot disko, dan petasan.
             </p>
             <div className="state-actions">
               <button type="button" className="btn-primary" onClick={() => startCamera()}>
-                Aktifkan Kamera
+                Buka Kamera
               </button>
               <button type="button" className="btn-secondary" onClick={startDemoMode}>
-                Coba Mode Demo
+                Mode Demo
               </button>
             </div>
             {stateNote && <p className="state-note">{stateNote}</p>}
@@ -649,7 +649,7 @@ export function App() {
 
       <aside id="guide-popover" popover="auto" aria-labelledby="guide-title">
         <div className="popover-head">
-          <h2 id="guide-title">Panduan Gestur Tangan</h2>
+          <h2 id="guide-title">Panduan Gestur</h2>
           <button
             type="button"
             className="icon-btn-sm"
@@ -662,7 +662,7 @@ export function App() {
             </svg>
           </button>
         </div>
-        <p className="popover-sub">Tahan gestur sebentar agar efek aktif otomatis:</p>
+        <p className="popover-sub">Tahan posisi tangan sepersekian detik hingga efek muncul.</p>
         <ul className="gesture-list">
           {EFFECT_LIST.map((item) => (
             <li key={item.id}>

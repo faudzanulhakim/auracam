@@ -179,10 +179,10 @@ export class GestureStabilizer {
 }
 
 export const GESTURE_LABELS: Record<EffectType, string> = {
-  rain: "Awan Hujan",
-  hearts: "Hati 3D",
-  lasers: "Laser Pesta",
-  thumbsup: "Jempol OK",
+  rain: "Hujan",
+  hearts: "Hati",
+  lasers: "Laser Disko",
+  thumbsup: "Jempol",
   balloons: "Balon",
   confetti: "Konfeti",
   fireworks: "Petasan",
