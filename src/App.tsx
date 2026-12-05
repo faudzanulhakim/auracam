@@ -194,14 +194,25 @@ export function App() {
     };
     const fileset = await vision.FilesetResolver.forVisionTasks(WASM_BASE_URL);
 
-    handLandmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
-      baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "GPU" },
-      runningMode: "VIDEO",
-      numHands: 2,
-      minHandDetectionConfidence: 0.55,
-      minHandPresenceConfidence: 0.55,
-      minTrackingConfidence: 0.5,
-    });
+    try {
+      handLandmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "GPU" },
+        runningMode: "VIDEO",
+        numHands: 2,
+        minHandDetectionConfidence: 0.55,
+        minHandPresenceConfidence: 0.55,
+        minTrackingConfidence: 0.5,
+      });
+    } catch {
+      handLandmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
+        baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "CPU" },
+        runningMode: "VIDEO",
+        numHands: 2,
+        minHandDetectionConfidence: 0.55,
+        minHandPresenceConfidence: 0.55,
+        minTrackingConfidence: 0.5,
+      });
+    }
 
     if (!imageSegmenterRef.current) {
       try {
@@ -236,26 +247,42 @@ export function App() {
       try {
         setStatusKind("loading");
         setStatusText("Membuka kamera...");
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: { facingMode: targetFacing, width: { ideal: 1280 }, height: { ideal: 720 } },
-          audio: false,
-        });
+        if (!navigator.mediaDevices?.getUserMedia) {
+          throw new Error("HTTPS_REQUIRED");
+        }
+        let stream: MediaStream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: targetFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            audio: false,
+          });
+        } catch {
+          stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: targetFacing },
+            audio: false,
+          });
+        }
         mediaStreamRef.current = stream;
         const videoEl = videoRef.current;
         if (videoEl) {
+          videoEl.setAttribute("playsinline", "");
+          videoEl.muted = true;
           videoEl.srcObject = stream;
           await videoEl.play();
         }
         setOverlayOpen(false);
       } catch (err) {
         const errorName = err instanceof Error ? err.name : "";
+        const isInsecure = err instanceof Error && err.message === "HTTPS_REQUIRED";
         setStatusKind("idle");
         setStatusText("Kamera tidak tersedia");
         setOverlayOpen(true);
         setStateNote(
-          errorName === "NotAllowedError"
-            ? "Akses kamera belum diizinkan. Buka izin kamera di browser atau pakai Mode Demo."
-            : "Kamera perangkat tidak terbaca. Anda masih bisa mencoba Mode Demo.",
+          isInsecure
+            ? "Browser ponsel mewajibkan HTTPS untuk akses kamera. Buka lewat link HTTPS atau pakai Mode Demo."
+            : errorName === "NotAllowedError"
+              ? "Akses kamera belum diizinkan. Buka izin kamera di browser atau pakai Mode Demo."
+              : "Kamera perangkat tidak terbaca. Anda masih bisa mencoba Mode Demo.",
         );
         return;
       }
@@ -319,7 +346,8 @@ export function App() {
       const maskCtx = maskCanvas.getContext("2d");
       if (!fgCtx || !maskCtx) return;
 
-      if (!hasCachedFg || now - lastSegmentAt >= 50 || fgCanvas.width !== cw || fgCanvas.height !== ch) {
+      const segIntervalMs = cw < 768 ? 75 : 50;
+      if (!hasCachedFg || now - lastSegmentAt >= segIntervalMs || fgCanvas.width !== cw || fgCanvas.height !== ch) {
         lastSegmentAt = now;
         const segResult = segmenter.segmentForVideo(video, now);
         const masks = segResult?.confidenceMasks;
@@ -407,7 +435,8 @@ export function App() {
           }
         }
 
-        if (handLandmarkerRef.current && video.currentTime !== lastVideoTime && now - lastDetectAt >= 90) {
+        const detectIntervalMs = cw < 768 ? 110 : 90;
+        if (handLandmarkerRef.current && video.currentTime !== lastVideoTime && now - lastDetectAt >= detectIntervalMs) {
           lastVideoTime = video.currentTime;
           lastDetectAt = now;
           try {

@@ -45,6 +45,7 @@ body {
   color: var(--ink-primary);
   font-family: var(--font-sans);
   overflow-wrap: break-word;
+  overscroll-behavior: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -59,6 +60,7 @@ button {
 :where(button, a) {
   min-block-size: var(--target-size);
   min-inline-size: var(--target-size);
+  touch-action: manipulation;
 }
 
 button:focus-visible,
@@ -476,11 +478,18 @@ a:focus-visible {
 
 .effect-strip {
   display: flex;
-  justify-content: safe center;
+  justify-content: flex-start;
   gap: 0.45rem;
   overflow-x: auto;
   scrollbar-width: none;
-  padding-bottom: 0.15rem;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 0.25rem 0.15rem;
+}
+
+@media (min-width: 640px) {
+  .effect-strip {
+    justify-content: center;
+  }
 }
 
 .effect-strip::-webkit-scrollbar {
