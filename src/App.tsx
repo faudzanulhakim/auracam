@@ -281,13 +281,12 @@ export function App() {
           throw new Error("HTTPS_REQUIRED");
         }
         let stream: MediaStream;
-        const isPortraitScreen = window.innerHeight > window.innerWidth;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: targetFacing },
-              width: { ideal: isPortraitScreen ? 720 : 1280 },
-              height: { ideal: isPortraitScreen ? 1280 : 720 },
+              width: { ideal: 1280 },
+              height: { ideal: 720 },
             },
             audio: false,
           });

@@ -295,7 +295,7 @@ export class EffectsEngine {
 
   private createHeartParticles(origin: NormalizedPoint): HeartParticle[] {
     const ox = clamp(origin?.x ?? 0.5, 0.25, 0.75);
-    const oy = clamp(origin?.y ?? 0.64, 0.35, 0.82);
+    const oy = clamp(origin?.y ?? 0.58, 0.32, 0.68);
     return Array.from({ length: 16 }, (_, i) => ({
       x: ox + rand(-0.09, 0.09),
       y: oy + rand(-0.03, 0.05),
@@ -333,10 +333,10 @@ export class EffectsEngine {
 
   private createThumbsUpParticles(): ThumbsUpParticle[] {
     return Array.from({ length: 16 }, (_, i) => ({
-      x: rand(0.2, 0.8),
-      y: rand(0.58, 0.92),
+      x: rand(0.18, 0.82),
+      y: rand(0.5, 0.76),
       delay: i * 0.06,
-      size: rand(26, 44),
+      size: rand(28, 46),
       vy: rand(0.2, 0.34),
       phase: rand(0, Math.PI * 2),
     }));
@@ -346,10 +346,10 @@ export class EffectsEngine {
     const palette = ["#ff453a", "#ffd60a", "#30d158", "#0a84ff", "#ff375f", "#bf5af2"];
     return Array.from({ length: 18 }, (_, i) => ({
       x: rand(0.08, 0.92),
-      y: rand(0.96, 1.32),
+      y: rand(0.74, 0.98),
       delay: i * 0.05,
       r: rand(22, 36),
-      vy: rand(0.2, 0.34),
+      vy: rand(0.22, 0.36),
       sway: rand(0.012, 0.03),
       phase: rand(0, Math.PI * 2),
       color: palette[i % palette.length],
@@ -360,7 +360,7 @@ export class EffectsEngine {
     const palette = ["#ff3b30", "#ffcc00", "#34c759", "#00c7be", "#007aff", "#ff2d55"];
     return Array.from({ length: 90 }, () => ({
       x: rand(0.04, 0.96),
-      y: rand(-0.28, 0.08),
+      y: rand(-0.12, 0.14),
       vx: rand(-0.06, 0.06),
       vy: rand(0.22, 0.48),
       w: rand(7, 13),
