@@ -291,15 +291,24 @@ export class EffectsEngine {
   }
 
   private createLaserBeams(): LaserBeam[] {
-    // 4 berkas terpisah dengan celah gelap di antaranya (kiri-bawah, kiri-atas, kanan-atas, kanan-bawah)
-    const angles = [-Math.PI * 0.88, -Math.PI * 0.67, -Math.PI * 0.33, -Math.PI * 0.12];
-    return angles.map((baseAngle, i) => ({
+    // 4 spotlight utama + 4 sinar laser cepat agar terasa hidup seperti lampu disko
+    const mainAngles = [-Math.PI * 0.86, -Math.PI * 0.64, -Math.PI * 0.36, -Math.PI * 0.14];
+    const mainBeams = mainAngles.map((baseAngle, i) => ({
       baseAngle,
-      sweepSpeed: 0.85 * (i % 2 === 0 ? 1 : -1),
-      sweepAmp: 0.075,
-      width: 0.085,
-      phase: i * 1.1,
+      sweepSpeed: (1.5 + i * 0.22) * (i % 2 === 0 ? 1 : -1),
+      sweepAmp: 0.22,
+      width: 0.09,
+      phase: i * 1.3,
     }));
+    const accentAngles = [-Math.PI * 0.78, -Math.PI * 0.56, -Math.PI * 0.44, -Math.PI * 0.22];
+    const accentBeams = accentAngles.map((baseAngle, i) => ({
+      baseAngle,
+      sweepSpeed: (2.6 + i * 0.3) * (i % 2 === 0 ? -1 : 1),
+      sweepAmp: 0.28,
+      width: 0.025,
+      phase: i * 1.9 + 0.7,
+    }));
+    return [...mainBeams, ...accentBeams];
   }
 
   private createThumbsUpParticles(): ThumbsUpParticle[] {
@@ -476,21 +485,25 @@ export class EffectsEngine {
     fx: Extract<ActiveEffect, { type: "lasers" }>,
     alpha: number,
   ): void {
-    // Latar ruangan meredup agar 4 sorotan laser kontras di belakang tubuh
-    ctx.fillStyle = `rgba(8, 6, 10, ${0.62 * alpha})`;
-    ctx.fillRect(0, 0, w, h);
-
-    // Satu warna dominan serentak per fase: Pink (330) -> Oranye-Emas (32) -> Hijau Neon (122)
-    const cycle = (fx.elapsed % 4.2) / 4.2;
+    // Siklus warna disko: Pink -> Oranye -> Hijau -> Cyan -> Pink
+    const cycle = (fx.elapsed % 3.6) / 3.6;
     let mainHue: number;
-    if (cycle < 0.33) {
-      mainHue = 330 + (cycle / 0.33) * 62; // 330 -> 392 (32)
-    } else if (cycle < 0.66) {
-      mainHue = 32 + ((cycle - 0.33) / 0.33) * 90; // 32 -> 122
+    if (cycle < 0.3) {
+      mainHue = 328 + (cycle / 0.3) * 60; // Pink -> Oranye
+    } else if (cycle < 0.6) {
+      mainHue = 28 + ((cycle - 0.3) / 0.3) * 95; // Oranye -> Hijau
+    } else if (cycle < 0.82) {
+      mainHue = 123 + ((cycle - 0.6) / 0.22) * 72; // Hijau -> Cyan
     } else {
-      mainHue = 122 + ((cycle - 0.66) / 0.34) * 208; // 122 -> 330
+      mainHue = 195 + ((cycle - 0.82) / 0.18) * 133; // Cyan -> Pink
     }
     mainHue = mainHue % 360;
+
+    const beat = 0.84 + 0.16 * Math.sin(fx.elapsed * 8.2);
+
+    // Latar ruangan meredup dengan bias warna disko aktif
+    ctx.fillStyle = `hsla(${mainHue}, 52%, 9%, ${0.64 * alpha})`;
+    ctx.fillRect(0, 0, w, h);
 
     const originX = w * 0.5;
     const originY = h * 0.68;
@@ -498,21 +511,24 @@ export class EffectsEngine {
 
     ctx.globalCompositeOperation = "lighter";
 
-    // Titik sumber cahaya terang di belakang dada/leher
-    const coreRadius = Math.min(w, h) * 0.18;
+    // Pijar sumber cahaya pusat berdenyut mengikuti beat
+    const coreRadius = Math.min(w, h) * 0.24 * beat;
     const coreGrad = ctx.createRadialGradient(originX, originY, 2, originX, originY, coreRadius);
     coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * alpha})`);
-    coreGrad.addColorStop(0.25, `hsla(${mainHue}, 100%, 74%, ${0.72 * alpha})`);
-    coreGrad.addColorStop(0.6, `hsla(${mainHue}, 95%, 52%, ${0.22 * alpha})`);
+    coreGrad.addColorStop(0.28, `hsla(${mainHue}, 100%, 72%, ${0.78 * alpha * beat})`);
+    coreGrad.addColorStop(0.65, `hsla(${(mainHue + 28) % 360}, 95%, 52%, ${0.26 * alpha})`);
     coreGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(originX, originY, coreRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // 4 kerucut laser terpisah dengan celah gelap & tepi bercahaya khas iOS Reactions
-    for (const beam of fx.particles) {
+    // Berkas spotlight & sinar laser menyapu aktif
+    for (let i = 0; i < fx.particles.length; i++) {
+      const beam = fx.particles[i];
+      const isAccent = i >= 4;
       const angle = beam.baseAngle + Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * beam.sweepAmp;
+      const beamHue = isAccent ? (mainHue + 34) % 360 : mainHue;
       const spread = beam.width;
 
       const x1 = originX + Math.cos(angle - spread) * reach;
@@ -520,11 +536,10 @@ export class EffectsEngine {
       const x2 = originX + Math.cos(angle + spread) * reach;
       const y2 = originY + Math.sin(angle + spread) * reach;
 
-      // Isi kerucut tipis transparan
       const fanGrad = ctx.createLinearGradient(originX, originY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
-      fanGrad.addColorStop(0, `hsla(${mainHue}, 100%, 72%, ${0.32 * alpha})`);
-      fanGrad.addColorStop(0.45, `hsla(${mainHue}, 95%, 56%, ${0.14 * alpha})`);
-      fanGrad.addColorStop(1, `hsla(${mainHue}, 95%, 48%, 0.02)`);
+      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 74%, ${(isAccent ? 0.44 : 0.36) * alpha * beat})`);
+      fanGrad.addColorStop(0.5, `hsla(${beamHue}, 95%, 58%, ${(isAccent ? 0.2 : 0.14) * alpha})`);
+      fanGrad.addColorStop(1, `hsla(${beamHue}, 95%, 50%, 0.02)`);
 
       ctx.fillStyle = fanGrad;
       ctx.beginPath();
@@ -534,7 +549,6 @@ export class EffectsEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Garis tepi V bercahaya lembut di sisi kiri-kanan tiap kerucut
       ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(originX, originY);
@@ -542,12 +556,12 @@ export class EffectsEngine {
       ctx.moveTo(originX, originY);
       ctx.lineTo(x2, y2);
 
-      ctx.strokeStyle = `hsla(${mainHue}, 100%, 66%, ${0.22 * alpha})`;
-      ctx.lineWidth = 12;
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 68%, ${(isAccent ? 0.28 : 0.2) * alpha})`;
+      ctx.lineWidth = isAccent ? 6 : 11;
       ctx.stroke();
 
-      ctx.strokeStyle = `hsla(${mainHue}, 100%, 84%, ${0.52 * alpha})`;
-      ctx.lineWidth = 3;
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 86%, ${(isAccent ? 0.65 : 0.48) * alpha * beat})`;
+      ctx.lineWidth = isAccent ? 2 : 3;
       ctx.stroke();
     }
   }
