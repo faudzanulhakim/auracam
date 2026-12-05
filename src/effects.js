@@ -293,10 +293,10 @@ export class EffectsEngine {
 
     if (this.cloudSprite) {
       const slide = easeOutCubic(clamp(fx.elapsed / 0.5, 0, 1));
-      const cloudW = Math.min(w * 0.96, Math.max(w * 0.78, 420));
+      const cloudW = Math.min(w * 0.92, Math.max(w * 0.62, 380));
       const cloudH = cloudW * (260 / 720);
       const cx = (w - cloudW) * 0.5;
-      const cy = -cloudH * 0.22 + (slide - 1) * 45;
+      const cy = -cloudH * 0.16 + (slide - 1) * 45;
       ctx.globalAlpha = alpha;
       ctx.drawImage(this.cloudSprite, cx, cy, cloudW, cloudH);
     }
@@ -364,24 +364,24 @@ export class EffectsEngine {
     mainHue = mainHue % 360;
 
     const originX = w * 0.5;
-    const originY = h * 0.7;
+    const originY = h * 0.68;
     const reach = Math.hypot(w, h) * 1.15;
 
     ctx.globalCompositeOperation = "lighter";
 
     // Orb pusat cahaya terang di belakang dada/leher
-    const coreRadius = Math.min(w, h) * 0.22;
+    const coreRadius = Math.min(w, h) * 0.24;
     const coreGrad = ctx.createRadialGradient(originX, originY, 4, originX, originY, coreRadius);
-    coreGrad.addColorStop(0, `rgba(255, 252, 255, ${0.92 * alpha})`);
-    coreGrad.addColorStop(0.28, `hsla(${mainHue}, 100%, 72%, ${0.65 * alpha})`);
-    coreGrad.addColorStop(0.6, `hsla(${(mainHue + 24) % 360}, 95%, 55%, ${0.24 * alpha})`);
+    coreGrad.addColorStop(0, `rgba(255, 252, 255, ${0.9 * alpha})`);
+    coreGrad.addColorStop(0.28, `hsla(${mainHue}, 100%, 72%, ${0.6 * alpha})`);
+    coreGrad.addColorStop(0.62, `hsla(${(mainHue + 20) % 360}, 95%, 55%, ${0.22 * alpha})`);
     coreGrad.addColorStop(1, "rgba(255, 110, 196, 0)");
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(originX, originY, coreRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Berkas kipas laser dengan tepi garis terang tajam + isi volumetrik lembut (persis 00:25-00:28)
+    // Berkas kipas laser volumetrik dengan tepi bercahaya lembut (persis 00:25-00:28)
     for (const beam of fx.particles) {
       const angle = beam.baseAngle + Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * beam.sweepAmp;
       const beamHue = (mainHue + (beam.phase * 6) % 14) % 360;
@@ -394,8 +394,8 @@ export class EffectsEngine {
 
       // Isi kipas cahaya lembut
       const fanGrad = ctx.createLinearGradient(originX, originY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
-      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 76%, ${0.34 * alpha})`);
-      fanGrad.addColorStop(0.5, `hsla(${beamHue}, 95%, 60%, ${0.14 * alpha})`);
+      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 76%, ${0.38 * alpha})`);
+      fanGrad.addColorStop(0.5, `hsla(${beamHue}, 95%, 60%, ${0.16 * alpha})`);
       fanGrad.addColorStop(1, `hsla(${beamHue}, 95%, 52%, 0)`);
 
       ctx.fillStyle = fanGrad;
@@ -406,19 +406,19 @@ export class EffectsEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Dua garis tepi laser (outer glow cepat tanpa shadowBlur + inti tajam)
+      // Dua garis tepi laser bercahaya lembut (tanpa garis tipis kaku)
       ctx.beginPath();
       ctx.moveTo(originX, originY);
       ctx.lineTo(x1, y1);
       ctx.moveTo(originX, originY);
       ctx.lineTo(x2, y2);
 
-      ctx.strokeStyle = `hsla(${beamHue}, 100%, 66%, ${0.24 * alpha})`;
-      ctx.lineWidth = 8;
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 68%, ${0.18 * alpha})`;
+      ctx.lineWidth = 10;
       ctx.stroke();
 
-      ctx.strokeStyle = `hsla(${beamHue}, 100%, 80%, ${0.72 * alpha})`;
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 82%, ${0.38 * alpha})`;
+      ctx.lineWidth = 3.5;
       ctx.stroke();
     }
   }
