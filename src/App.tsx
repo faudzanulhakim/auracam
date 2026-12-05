@@ -265,7 +265,9 @@ export function App() {
         mediaStreamRef.current = stream;
         const videoEl = videoRef.current;
         if (videoEl) {
-          videoEl.setAttribute("playsinline", "");
+          videoEl.playsInline = true;
+          videoEl.setAttribute("playsinline", "true");
+          videoEl.setAttribute("webkit-playsinline", "true");
           videoEl.muted = true;
           videoEl.srcObject = stream;
           await videoEl.play();
@@ -405,7 +407,7 @@ export function App() {
       const effects = effectsRef.current;
       if (!canvas || !effects) return;
 
-      const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
+      const ctx = canvas.getContext("2d", { alpha: true });
       if (!ctx) return;
 
       const dt = Math.min(0.05, (now - lastFrameTime) / 1000);

@@ -71,6 +71,7 @@ a:focus-visible {
 
 .studio {
   position: relative;
+  isolation: isolate;
   width: 100%;
   height: 100dvh;
   overflow: hidden;
@@ -84,10 +85,11 @@ a:focus-visible {
   height: 100%;
   object-fit: cover;
   z-index: 1;
+  transform: translateZ(0);
 }
 
 #camera-feed.is-mirrored {
-  transform: scaleX(-1);
+  transform: scaleX(-1) translateZ(0);
 }
 
 #stage {
