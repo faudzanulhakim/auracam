@@ -453,26 +453,29 @@ export class EffectsEngine {
     ctx.fillStyle = `rgba(24, 30, 42, ${0.14 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
-    ctx.strokeStyle = "rgba(232, 240, 250, 0.82)";
+    ctx.strokeStyle = "rgba(232, 240, 250, 0.85)";
     ctx.lineCap = "round";
 
-    for (const p of fx.particles) {
-      p.y += p.speed * dt;
-      if (p.y > 1.06) {
-        p.y = rand(0.06, 0.14);
-        p.x = rand(0.1, 0.9);
-      }
-
-      const topFade = clamp((p.y - 0.06) / 0.12, 0, 1);
-      const bottomFade = p.y > 0.88 ? clamp((1.06 - p.y) / 0.18, 0, 1) : 1;
-
-      const px = p.x * w;
-      const py = p.y * h;
-      ctx.lineWidth = p.width;
-      ctx.globalAlpha = p.alpha * alpha * topFade * bottomFade;
+    // Batching per layer (3 stroke calls total, jauh lebih ringan dari 240 stroke calls)
+    for (let layer = 0; layer < 3; layer++) {
       ctx.beginPath();
-      ctx.moveTo(px, py);
-      ctx.lineTo(px - 1.5, py + p.len);
+      ctx.lineWidth = layer === 2 ? 1.8 : 1.15;
+      ctx.globalAlpha = (layer === 2 ? 0.62 : layer === 1 ? 0.38 : 0.22) * alpha;
+
+      for (let i = layer; i < fx.particles.length; i += 3) {
+        const p = fx.particles[i];
+        p.y += p.speed * dt;
+        if (p.y > 1.06) {
+          p.y = rand(0.06, 0.14);
+          p.x = rand(0.1, 0.9);
+        }
+        if (p.y < 0.08) continue;
+
+        const px = p.x * w;
+        const py = p.y * h;
+        ctx.moveTo(px, py);
+        ctx.lineTo(px - 1.5, py + p.len);
+      }
       ctx.stroke();
     }
 
@@ -794,7 +797,8 @@ export class EffectsEngine {
       const flicker = t > 1.05 ? 0.55 + 0.45 * Math.sin(t * 42 + burst.cx * 25) : 1;
 
       ctx.lineCap = "round";
-      for (const s of burst.sparks) {
+      for (let j = 0; j < burst.sparks.length; j++) {
+        const s = burst.sparks[j];
         const distNow = s.speed * scale * 0.92 * drag;
         const distPrev = s.speed * scale * 0.92 * tailDrag;
         const sx = bx + Math.cos(s.angle) * distNow;
@@ -803,26 +807,21 @@ export class EffectsEngine {
         const py = by + Math.sin(s.angle) * distPrev + tailGravity;
         const hue = (burst.hue + s.hueOffset + 360) % 360;
 
-        // Halo luar percikan
-        ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${burstAlpha * 0.28 * flicker})`;
-        ctx.lineWidth = s.size * 2.4;
-        ctx.beginPath();
-        ctx.moveTo(px, py);
-        ctx.lineTo(sx, sy);
-        ctx.stroke();
+        if (j % 2 === 0 && t < 1.3) {
+          ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${burstAlpha * 0.25 * flicker})`;
+          ctx.lineWidth = s.size * 2.2;
+          ctx.beginPath();
+          ctx.moveTo(px, py);
+          ctx.lineTo(sx, sy);
+          ctx.stroke();
+        }
 
-        // Ekor inti terang
-        ctx.strokeStyle = `hsla(${hue}, 100%, 74%, ${burstAlpha * 0.92 * flicker})`;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 76%, ${burstAlpha * 0.92 * flicker})`;
         ctx.lineWidth = s.size;
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(sx, sy);
         ctx.stroke();
-
-        ctx.fillStyle = `rgba(255, 255, 255, ${burstAlpha * flicker})`;
-        ctx.beginPath();
-        ctx.arc(sx, sy, s.size * 0.65, 0, Math.PI * 2);
-        ctx.fill();
       }
     }
   }

@@ -377,7 +377,7 @@ export function App() {
       const effects = effectsRef.current;
       if (!canvas || !effects) return;
 
-      const ctx = canvas.getContext("2d");
+      const ctx = canvas.getContext("2d", { alpha: true, desynchronized: true });
       if (!ctx) return;
 
       const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
