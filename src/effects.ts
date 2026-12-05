@@ -482,10 +482,12 @@ export class EffectsEngine {
     if (this.cloudSprite) {
       const slide = easeOutCubic(clamp(fx.elapsed / 0.55, 0, 1));
       const bob = Math.sin(fx.elapsed * 1.15) * 3;
-      const cloudW = Math.min(w * 0.92, Math.max(w * 0.62, 380));
+      const isPortrait = w < h;
+      const cloudW = isPortrait ? w * 0.94 : Math.min(w * 0.85, Math.max(w * 0.58, 380));
       const cloudH = cloudW * (260 / 720);
       const cx = (w - cloudW) * 0.5;
-      const cy = -cloudH * 0.16 + (slide - 1) * 45 + bob;
+      const topPad = isPortrait ? Math.max(12, h * 0.055) : 0;
+      const cy = topPad - cloudH * 0.14 + (slide - 1) * 45 + bob;
       ctx.globalAlpha = alpha;
       ctx.drawImage(this.cloudSprite, cx, cy, cloudW, cloudH);
     }
@@ -500,6 +502,7 @@ export class EffectsEngine {
     alpha: number,
   ): void {
     if (!this.heartSprite) return;
+    const sizeScale = clamp(Math.min(w, h) / 720, 0.58, 1.15);
 
     for (const p of fx.particles) {
       const localT = fx.elapsed - p.delay;
@@ -518,8 +521,8 @@ export class EffectsEngine {
       const y = p.y * h;
       const topFade = p.y < 0.2 ? clamp(p.y / 0.2, 0, 1) : 1;
 
-      const drawW = p.size * pop * grow * tilt3D;
-      const drawH = p.size * pop * grow;
+      const drawW = p.size * sizeScale * pop * grow * tilt3D;
+      const drawH = p.size * sizeScale * pop * grow;
 
       ctx.globalAlpha = alpha * appear * topFade;
       ctx.drawImage(this.heartSprite, x - drawW * 0.5, y - drawH * 0.5, drawW, drawH);
@@ -553,8 +556,9 @@ export class EffectsEngine {
     ctx.fillStyle = `hsla(${mainHue}, 52%, 9%, ${0.64 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
+    const isPortrait = w < h;
     const originX = w * 0.5;
-    const originY = h * 0.68;
+    const originY = isPortrait ? h * 0.58 : h * 0.68;
     const reach = Math.hypot(w, h) * 1.15;
 
     ctx.globalCompositeOperation = "lighter";
@@ -622,6 +626,7 @@ export class EffectsEngine {
     fx: Extract<ActiveEffect, { type: "thumbsup" }>,
     alpha: number,
   ): void {
+    const sizeScale = clamp(Math.min(w, h) / 720, 0.65, 1.15);
     for (const p of fx.particles) {
       const localT = fx.elapsed - p.delay;
       if (localT <= 0) continue;
@@ -632,21 +637,22 @@ export class EffectsEngine {
       const x = (p.x + Math.sin(localT * 3 + p.phase) * 0.02) * w;
       const y = p.y * h;
       const fade = p.y < 0.16 ? clamp(p.y / 0.16, 0, 1) : 1;
+      const sz = p.size * sizeScale;
 
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(pop, pop);
       ctx.globalAlpha = alpha * appear * fade;
 
-      const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, p.size * 0.75);
+      const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, sz * 0.75);
       grad.addColorStop(0, "rgba(255, 214, 10, 0.38)");
       grad.addColorStop(1, "rgba(10, 132, 255, 0.14)");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.arc(0, 0, p.size * 0.75, 0, Math.PI * 2);
+      ctx.arc(0, 0, sz * 0.75, 0, Math.PI * 2);
       ctx.fill();
 
-      const s = p.size * 0.42;
+      const s = sz * 0.42;
       ctx.fillStyle = "#ffd60a";
       ctx.beginPath();
       ctx.roundRect(-s * 0.55, -s * 0.1, s * 0.35, s * 0.68, 4);
@@ -669,6 +675,7 @@ export class EffectsEngine {
     fx: Extract<ActiveEffect, { type: "balloons" }>,
     alpha: number,
   ): void {
+    const sizeScale = clamp(Math.min(w, h) / 720, 0.65, 1.15);
     for (const b of fx.particles) {
       const localT = fx.elapsed - b.delay;
       if (localT <= 0) continue;
@@ -677,6 +684,7 @@ export class EffectsEngine {
       const appear = clamp(localT / 0.3, 0, 1);
       const x = (b.x + Math.sin(localT * 2 + b.phase) * b.sway) * w;
       const y = b.y * h;
+      const r = b.r * sizeScale;
 
       ctx.save();
       ctx.globalAlpha = alpha * appear;
@@ -684,17 +692,17 @@ export class EffectsEngine {
       ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(x, y + b.r * 1.15);
-      ctx.quadraticCurveTo(x + 8, y + b.r * 1.65, x - 4, y + b.r * 2.2);
+      ctx.moveTo(x, y + r * 1.15);
+      ctx.quadraticCurveTo(x + 8, y + r * 1.65, x - 4, y + r * 2.2);
       ctx.stroke();
 
-      const grad = ctx.createRadialGradient(x - b.r * 0.3, y - b.r * 0.3, b.r * 0.1, x, y, b.r * 1.2);
+      const grad = ctx.createRadialGradient(x - r * 0.3, y - r * 0.3, r * 0.1, x, y, r * 1.2);
       grad.addColorStop(0, "#ffffff");
       grad.addColorStop(0.25, b.color);
       grad.addColorStop(1, "#111111");
       ctx.fillStyle = grad;
       ctx.beginPath();
-      ctx.ellipse(x, y, b.r * 0.88, b.r * 1.1, 0, 0, Math.PI * 2);
+      ctx.ellipse(x, y, r * 0.88, r * 1.1, 0, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

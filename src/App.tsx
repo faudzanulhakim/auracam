@@ -64,6 +64,36 @@ function drawCoverVideo(
   ctx2d.restore();
 }
 
+function mapVideoPointToCanvas(
+  pt: NormalizedPoint,
+  vw: number,
+  vh: number,
+  cw: number,
+  ch: number,
+  mirror: boolean,
+): NormalizedPoint {
+  const videoRatio = (vw || 1280) / (vh || 720);
+  const canvasRatio = cw / ch;
+
+  let drawW = cw;
+  let drawH = ch;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  if (canvasRatio > videoRatio) {
+    drawH = cw / videoRatio;
+    offsetY = (ch - drawH) * 0.5;
+  } else {
+    drawW = ch * videoRatio;
+    offsetX = (cw - drawW) * 0.5;
+  }
+
+  const rawX = mirror ? 1 - pt.x : pt.x;
+  return {
+    x: (offsetX + rawX * drawW) / cw,
+    y: (offsetY + pt.y * drawH) / ch,
+  };
+}
 function drawDemoBackdrop(ctx2d: CanvasRenderingContext2D, cw: number, ch: number, nowSec: number): void {
   const grad = ctx2d.createLinearGradient(0, 0, cw, ch);
   grad.addColorStop(0, "#151923");
@@ -251,9 +281,14 @@ export function App() {
           throw new Error("HTTPS_REQUIRED");
         }
         let stream: MediaStream;
+        const isPortraitScreen = window.innerHeight > window.innerWidth;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
-            video: { facingMode: { ideal: targetFacing }, width: { ideal: 1280 }, height: { ideal: 720 } },
+            video: {
+              facingMode: { ideal: targetFacing },
+              width: { ideal: isPortraitScreen ? 720 : 1280 },
+              height: { ideal: isPortraitScreen ? 1280 : 720 },
+            },
             audio: false,
           });
         } catch {
@@ -465,7 +500,7 @@ export function App() {
             if (triggered) {
               activeGesture = triggered;
               const mappedOrigin = origin
-                ? { x: mirrorRef.current ? 1 - origin.x : origin.x, y: origin.y }
+                ? mapVideoPointToCanvas(origin, video.videoWidth, video.videoHeight, cw, ch, mirrorRef.current)
                 : { x: 0.5, y: 0.5 };
               triggerEffect(triggered, mappedOrigin, true);
             }
@@ -479,10 +514,16 @@ export function App() {
           ctx.fillStyle = "#ffd60a";
           for (const hand of latestHands) {
             for (const pt of hand) {
-              const x = (mirrorRef.current ? 1 - pt.x : pt.x) * cw;
-              const y = pt.y * ch;
+              const mapped = mapVideoPointToCanvas(
+                pt,
+                video.videoWidth,
+                video.videoHeight,
+                cw,
+                ch,
+                mirrorRef.current,
+              );
               ctx.beginPath();
-              ctx.arc(x, y, 4, 0, Math.PI * 2);
+              ctx.arc(mapped.x * cw, mapped.y * ch, 4, 0, Math.PI * 2);
               ctx.fill();
             }
           }
