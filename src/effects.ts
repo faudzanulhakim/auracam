@@ -291,12 +291,14 @@ export class EffectsEngine {
   }
 
   private createLaserBeams(): LaserBeam[] {
-    return Array.from({ length: 6 }, (_, i) => ({
-      baseAngle: -Math.PI * 0.96 + (i / 5) * (Math.PI * 0.92),
-      sweepSpeed: rand(0.65, 1.1) * (i % 2 === 0 ? 1 : -1),
-      sweepAmp: rand(0.1, 0.19),
-      width: rand(0.12, 0.19),
-      phase: rand(0, Math.PI * 2),
+    // 4 berkas terpisah dengan celah gelap di antaranya (kiri-bawah, kiri-atas, kanan-atas, kanan-bawah)
+    const angles = [-Math.PI * 0.88, -Math.PI * 0.67, -Math.PI * 0.33, -Math.PI * 0.12];
+    return angles.map((baseAngle, i) => ({
+      baseAngle,
+      sweepSpeed: 0.85 * (i % 2 === 0 ? 1 : -1),
+      sweepAmp: 0.075,
+      width: 0.085,
+      phase: i * 1.1,
     }));
   }
 
@@ -474,56 +476,55 @@ export class EffectsEngine {
     fx: Extract<ActiveEffect, { type: "lasers" }>,
     alpha: number,
   ): void {
-    ctx.fillStyle = `rgba(10, 8, 14, ${0.58 * alpha})`;
+    // Latar ruangan meredup agar 4 sorotan laser kontras di belakang tubuh
+    ctx.fillStyle = `rgba(8, 6, 10, ${0.62 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
-    // Siklus warna tetap berbasis waktu (Pink -> Oranye -> Hijau -> Pink) agar transisi tidak macet saat gestur ditahan
+    // Satu warna dominan serentak per fase: Pink (330) -> Oranye-Emas (32) -> Hijau Neon (122)
     const cycle = (fx.elapsed % 4.2) / 4.2;
     let mainHue: number;
-    if (cycle < 0.34) {
-      mainHue = 328 + (cycle / 0.34) * 58;
-    } else if (cycle < 0.68) {
-      mainHue = 26 + ((cycle - 0.34) / 0.34) * 86;
+    if (cycle < 0.33) {
+      mainHue = 330 + (cycle / 0.33) * 62; // 330 -> 392 (32)
+    } else if (cycle < 0.66) {
+      mainHue = 32 + ((cycle - 0.33) / 0.33) * 90; // 32 -> 122
     } else {
-      mainHue = 112 + ((cycle - 0.68) / 0.32) * 216;
+      mainHue = 122 + ((cycle - 0.66) / 0.34) * 208; // 122 -> 330
     }
     mainHue = mainHue % 360;
 
     const originX = w * 0.5;
     const originY = h * 0.68;
     const reach = Math.hypot(w, h) * 1.15;
-    const pulse = 0.9 + 0.1 * Math.sin(fx.elapsed * 3.2);
 
     ctx.globalCompositeOperation = "lighter";
 
-    const coreRadius = Math.min(w, h) * 0.24 * pulse;
-    const coreGrad = ctx.createRadialGradient(originX, originY, 4, originX, originY, coreRadius);
-    coreGrad.addColorStop(0, `rgba(255, 252, 255, ${0.9 * alpha})`);
-    coreGrad.addColorStop(0.28, `hsla(${mainHue}, 100%, 72%, ${0.6 * alpha})`);
-    coreGrad.addColorStop(0.62, `hsla(${(mainHue + 20) % 360}, 95%, 55%, ${0.22 * alpha})`);
-    coreGrad.addColorStop(1, "rgba(255, 110, 196, 0)");
+    // Titik sumber cahaya terang di belakang dada/leher
+    const coreRadius = Math.min(w, h) * 0.18;
+    const coreGrad = ctx.createRadialGradient(originX, originY, 2, originX, originY, coreRadius);
+    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * alpha})`);
+    coreGrad.addColorStop(0.25, `hsla(${mainHue}, 100%, 74%, ${0.72 * alpha})`);
+    coreGrad.addColorStop(0.6, `hsla(${mainHue}, 95%, 52%, ${0.22 * alpha})`);
+    coreGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(originX, originY, coreRadius, 0, Math.PI * 2);
     ctx.fill();
 
+    // 4 kerucut laser terpisah dengan celah gelap & tepi bercahaya khas iOS Reactions
     for (const beam of fx.particles) {
-      const wave =
-        Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * 0.72 +
-        Math.sin(fx.elapsed * beam.sweepSpeed * 0.53 + beam.phase * 1.7) * 0.28;
-      const angle = beam.baseAngle + wave * beam.sweepAmp;
-      const beamHue = (mainHue + ((beam.phase * 6) % 14)) % 360;
-
+      const angle = beam.baseAngle + Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * beam.sweepAmp;
       const spread = beam.width;
+
       const x1 = originX + Math.cos(angle - spread) * reach;
       const y1 = originY + Math.sin(angle - spread) * reach;
       const x2 = originX + Math.cos(angle + spread) * reach;
       const y2 = originY + Math.sin(angle + spread) * reach;
 
+      // Isi kerucut tipis transparan
       const fanGrad = ctx.createLinearGradient(originX, originY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
-      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 76%, ${0.38 * alpha * pulse})`);
-      fanGrad.addColorStop(0.5, `hsla(${beamHue}, 95%, 60%, ${0.16 * alpha})`);
-      fanGrad.addColorStop(1, `hsla(${beamHue}, 95%, 52%, 0)`);
+      fanGrad.addColorStop(0, `hsla(${mainHue}, 100%, 72%, ${0.32 * alpha})`);
+      fanGrad.addColorStop(0.45, `hsla(${mainHue}, 95%, 56%, ${0.14 * alpha})`);
+      fanGrad.addColorStop(1, `hsla(${mainHue}, 95%, 48%, 0.02)`);
 
       ctx.fillStyle = fanGrad;
       ctx.beginPath();
@@ -533,18 +534,20 @@ export class EffectsEngine {
       ctx.closePath();
       ctx.fill();
 
+      // Garis tepi V bercahaya lembut di sisi kiri-kanan tiap kerucut
+      ctx.lineCap = "round";
       ctx.beginPath();
       ctx.moveTo(originX, originY);
       ctx.lineTo(x1, y1);
       ctx.moveTo(originX, originY);
       ctx.lineTo(x2, y2);
 
-      ctx.strokeStyle = `hsla(${beamHue}, 100%, 68%, ${0.18 * alpha})`;
-      ctx.lineWidth = 10;
+      ctx.strokeStyle = `hsla(${mainHue}, 100%, 66%, ${0.22 * alpha})`;
+      ctx.lineWidth = 12;
       ctx.stroke();
 
-      ctx.strokeStyle = `hsla(${beamHue}, 100%, 82%, ${0.36 * alpha})`;
-      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = `hsla(${mainHue}, 100%, 84%, ${0.52 * alpha})`;
+      ctx.lineWidth = 3;
       ctx.stroke();
     }
   }
