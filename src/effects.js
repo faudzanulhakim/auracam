@@ -148,31 +148,31 @@ export class EffectsEngine {
     }
 
     if (type === "hearts") {
-      // Hati merah 3D berukuran besar yang menyembul dari tengah tangan
+      // Hati merah 3D berukuran besar & mengumpul di area wajah seperti di 00:08-00:10
       const ox = clamp(origin?.x ?? 0.5, 0.25, 0.75);
       const oy = clamp(origin?.y ?? 0.64, 0.35, 0.82);
-      return Array.from({ length: 18 }, (_, i) => ({
-        x: ox + rand(-0.08, 0.08),
+      return Array.from({ length: 16 }, (_, i) => ({
+        x: ox + rand(-0.09, 0.09),
         y: oy + rand(-0.03, 0.05),
         delay: i * 0.11,
-        size: rand(34, 62),
-        vx: rand(-0.045, 0.045),
-        vy: rand(0.15, 0.27),
-        swayAmp: rand(0.012, 0.03),
-        swayFreq: rand(1.8, 3.2),
-        tiltFreq: rand(1.6, 2.8),
+        size: rand(42, 74),
+        vx: rand(-0.035, 0.035),
+        vy: rand(0.14, 0.24),
+        swayAmp: rand(0.01, 0.025),
+        swayFreq: rand(1.8, 3.0),
+        tiltFreq: rand(1.5, 2.5),
         phase: rand(0, Math.PI * 2),
         hue: rand(348, 358),
       }));
     }
 
     if (type === "lasers") {
-      // 5 berkas kipas laser simetris-menyapu seperti di video iPhone (pink -> oranye -> hijau)
-      return Array.from({ length: 5 }, (_, i) => ({
-        baseAngle: -Math.PI * 0.84 + (i / 4) * (Math.PI * 0.68),
-        sweepSpeed: rand(0.7, 1.15) * (i % 2 === 0 ? 1 : -1),
-        sweepAmp: rand(0.08, 0.16),
-        width: rand(0.055, 0.085),
+      // 6 berkas kipas laser lebar mencakup hampir 180 derajat di belakang kepala & bahu (00:13-00:15)
+      return Array.from({ length: 6 }, (_, i) => ({
+        baseAngle: -Math.PI * 0.96 + (i / 5) * (Math.PI * 0.92),
+        sweepSpeed: rand(0.75, 1.25) * (i % 2 === 0 ? 1 : -1),
+        sweepAmp: rand(0.1, 0.2),
+        width: rand(0.12, 0.19),
         phase: rand(0, Math.PI * 2),
       }));
     }
