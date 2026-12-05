@@ -136,7 +136,7 @@ export class EffectsEngine {
   }
 
   hasBackgroundEffects(): boolean {
-    return this.active.some((fx) => fx.type === "lasers");
+    return this.active.some((fx) => fx.type === "lasers" || fx.type === "fireworks");
   }
 
   private buildCloudSprite(): HTMLCanvasElement | null {
@@ -373,18 +373,22 @@ export class EffectsEngine {
   }
 
   private createFireworkBursts(): FireworkBurst[] {
-    const hues = [45, 342, 192, 135, 22, 285];
-    return Array.from({ length: 6 }, (_, i) => ({
-      cx: rand(0.18, 0.82),
-      cy: rand(0.18, 0.48),
-      delay: i * 0.55,
+    // 10 ledakan besar bertahap (ganda: cincin luar + inti dalam) di belakang badan & kepala
+    const hues = [42, 342, 192, 130, 18, 285, 54, 325, 165, 10];
+    return Array.from({ length: 10 }, (_, i) => ({
+      cx: rand(0.12, 0.88),
+      cy: rand(0.14, 0.52),
+      delay: i * 0.36,
       hue: hues[i % hues.length],
-      sparks: Array.from({ length: 42 }, (__, j) => ({
-        angle: (j / 42) * Math.PI * 2 + rand(-0.08, 0.08),
-        speed: rand(0.14, 0.34),
-        size: rand(2.2, 4.2),
-        hueOffset: rand(-18, 18),
-      })),
+      sparks: Array.from({ length: 72 }, (__, j) => {
+        const isInner = j >= 48;
+        return {
+          angle: ((j % 48) / (isInner ? 24 : 48)) * Math.PI * 2 + rand(-0.07, 0.07),
+          speed: isInner ? rand(0.14, 0.24) : rand(0.26, 0.48),
+          size: isInner ? rand(2.5, 4.0) : rand(3.0, 5.2),
+          hueOffset: isInner ? 140 + rand(-15, 15) : rand(-16, 16),
+        };
+      }),
     }));
   }
 
@@ -400,11 +404,16 @@ export class EffectsEngine {
 
   drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     for (const fx of this.active) {
-      if (fx.type !== "lasers") continue;
       const alpha = envelope(fx.elapsed, fx.duration);
-      ctx.save();
-      this.drawLasers(ctx, w, h, fx, alpha);
-      ctx.restore();
+      if (fx.type === "lasers") {
+        ctx.save();
+        this.drawLasers(ctx, w, h, fx, alpha);
+        ctx.restore();
+      } else if (fx.type === "fireworks") {
+        ctx.save();
+        this.drawFireworks(ctx, w, h, fx, alpha);
+        ctx.restore();
+      }
     }
   }
 
@@ -427,9 +436,6 @@ export class EffectsEngine {
           break;
         case "confetti":
           this.drawConfetti(ctx, w, h, dt, fx, alpha);
-          break;
-        case "fireworks":
-          this.drawFireworks(ctx, w, h, fx, alpha);
           break;
       }
       ctx.restore();
@@ -723,25 +729,29 @@ export class EffectsEngine {
     fx: Extract<ActiveEffect, { type: "fireworks" }>,
     alpha: number,
   ): void {
+    // Redupkan latar belakang seperti langit malam agar ledakan petasan di belakang badan sangat kontras
+    ctx.fillStyle = `rgba(6, 8, 18, ${0.62 * alpha})`;
+    ctx.fillRect(0, 0, w, h);
+
     const scale = Math.min(w, h);
     ctx.globalCompositeOperation = "lighter";
 
     for (const burst of fx.particles) {
       const t = fx.elapsed - burst.delay;
-      if (t <= 0 || t > 1.75) continue;
+      if (t <= 0 || t > 2.0) continue;
 
-      const life = clamp(t / 1.75, 0, 1);
+      const life = clamp(t / 2.0, 0, 1);
       const burstAlpha = alpha * (1 - life * life);
       const bx = burst.cx * w;
       const by = burst.cy * h;
 
-      // Kilatan ledakan awal
-      if (t < 0.35) {
-        const flashR = scale * 0.14 * easeOutCubic(t / 0.35);
-        const flashA = (1 - t / 0.35) * 0.75 * alpha;
-        const grad = ctx.createRadialGradient(bx, by, 1, bx, by, flashR);
+      // Kilatan cahaya ledakan besar yang menerangi area belakang
+      if (t < 0.45) {
+        const flashR = scale * 0.24 * easeOutCubic(t / 0.45);
+        const flashA = (1 - t / 0.45) * 0.85 * alpha;
+        const grad = ctx.createRadialGradient(bx, by, 2, bx, by, flashR);
         grad.addColorStop(0, `rgba(255, 255, 255, ${flashA})`);
-        grad.addColorStop(0.45, `hsla(${burst.hue}, 100%, 66%, ${flashA * 0.6})`);
+        grad.addColorStop(0.35, `hsla(${burst.hue}, 100%, 68%, ${flashA * 0.7})`);
         grad.addColorStop(1, "rgba(0, 0, 0, 0)");
         ctx.fillStyle = grad;
         ctx.beginPath();
@@ -749,33 +759,34 @@ export class EffectsEngine {
         ctx.fill();
       }
 
-      // Percikan api meluncur keluar dengan perlambatan udara & gravitasi
-      const drag = 1 - Math.exp(-t * 2.4);
-      const gravity = 0.085 * t * t * scale;
-      const tailT = Math.max(0, t - 0.06);
-      const tailDrag = 1 - Math.exp(-tailT * 2.4);
-      const tailGravity = 0.085 * tailT * tailT * scale;
+      // Ekor percikan panjang + gravitasi + kelip akhir
+      const drag = 1 - Math.exp(-t * 2.2);
+      const gravity = 0.095 * t * t * scale;
+      const tailT = Math.max(0, t - 0.11);
+      const tailDrag = 1 - Math.exp(-tailT * 2.2);
+      const tailGravity = 0.095 * tailT * tailT * scale;
+      const flicker = t > 1.1 ? 0.6 + 0.4 * Math.sin(t * 36 + burst.cx * 20) : 1;
 
       ctx.lineCap = "round";
       for (const s of burst.sparks) {
-        const distNow = s.speed * scale * 0.55 * drag;
-        const distPrev = s.speed * scale * 0.55 * tailDrag;
+        const distNow = s.speed * scale * 0.72 * drag;
+        const distPrev = s.speed * scale * 0.72 * tailDrag;
         const sx = bx + Math.cos(s.angle) * distNow;
         const sy = by + Math.sin(s.angle) * distNow + gravity;
         const px = bx + Math.cos(s.angle) * distPrev;
         const py = by + Math.sin(s.angle) * distPrev + tailGravity;
         const hue = (burst.hue + s.hueOffset + 360) % 360;
 
-        ctx.strokeStyle = `hsla(${hue}, 100%, 72%, ${burstAlpha * 0.85})`;
+        ctx.strokeStyle = `hsla(${hue}, 100%, 68%, ${burstAlpha * 0.85 * flicker})`;
         ctx.lineWidth = s.size;
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(sx, sy);
         ctx.stroke();
 
-        ctx.fillStyle = `rgba(255, 255, 255, ${burstAlpha * 0.9})`;
+        ctx.fillStyle = `rgba(255, 255, 255, ${burstAlpha * flicker})`;
         ctx.beginPath();
-        ctx.arc(sx, sy, s.size * 0.55, 0, Math.PI * 2);
+        ctx.arc(sx, sy, s.size * 0.62, 0, Math.PI * 2);
         ctx.fill();
       }
     }
