@@ -14,39 +14,60 @@ function isFingerExtended(
   const dTip = dist(wrist, lm[tipIdx]);
   const dPip = dist(wrist, lm[pipIdx]);
   const dMcp = dist(wrist, lm[mcpIdx]);
-  return dTip > dPip * 1.12 && dTip > dMcp * 1.25;
+  return dTip > dPip * 1.15 && dTip > dMcp * 1.3;
+}
+
+function isFingerCurled(lm: NormalizedPoint[], tipIdx: number, pipIdx: number): boolean {
+  const wrist = lm[0];
+  return dist(wrist, lm[tipIdx]) < dist(wrist, lm[pipIdx]) * 1.06;
+}
+
+function isThumbExtended(lm: NormalizedPoint[]): boolean {
+  const pinkyMcp = lm[17];
+  return dist(lm[4], pinkyMcp) > dist(lm[3], pinkyMcp) * 1.12;
 }
 
 function classifySingleHand(lm: NormalizedPoint[]): EffectType | null {
-  const index = isFingerExtended(lm, 8, 6, 5);
-  const middle = isFingerExtended(lm, 12, 10, 9);
-  const ring = isFingerExtended(lm, 16, 14, 13);
-  const pinky = isFingerExtended(lm, 20, 18, 17);
+  const indexExt = isFingerExtended(lm, 8, 6, 5);
+  const middleExt = isFingerExtended(lm, 12, 10, 9);
+  const ringExt = isFingerExtended(lm, 16, 14, 13);
+  const pinkyExt = isFingerExtended(lm, 20, 18, 17);
 
-  // 1. Pose Rock / ILY (Telunjuk & kelingking terangkat) -> Laser Pesta
-  if (index && pinky && !middle && !ring) {
+  const indexCurled = isFingerCurled(lm, 8, 6);
+  const middleCurled = isFingerCurled(lm, 12, 10);
+  const ringCurled = isFingerCurled(lm, 16, 14);
+  const pinkyCurled = isFingerCurled(lm, 20, 18);
+
+  const palmSize = dist(lm[0], lm[9]) || 0.1;
+
+  // 1. Kunci Pose Rock / ILY (Telunjuk & kelingking terbuka, tengah & manis menekuk) -> Laser Pesta
+  if (indexExt && pinkyExt && middleCurled && ringCurled) {
     return "lasers";
   }
 
-  // 2. Jempol ke atas / ke bawah (empat jari lain menekuk, toleran sudut miring)
-  if (!index && !middle && !ring && !pinky) {
-    const thumbDy = lm[4].y - lm[2].y;
-    const thumbDx = Math.abs(lm[4].x - lm[2].x);
-    const palmSize = dist(lm[0], lm[9]) || 0.1;
-
-    if (Math.abs(thumbDy) > palmSize * 0.35 && Math.abs(thumbDy) > thumbDx * 0.65) {
-      return thumbDy < 0 ? "thumbsup" : "rain";
+  // 2. Kunci Pose Peace / Victory (Telunjuk & tengah terbuka & terpisah, manis & kelingking menekuk) -> Balon
+  if (indexExt && middleExt && ringCurled && pinkyCurled) {
+    if (dist(lm[8], lm[12]) > palmSize * 0.22) {
+      return "balloons";
     }
   }
 
-  // 3. Peace / Victory (Telunjuk & tengah terangkat) -> Balon
-  if (index && middle && !ring && !pinky) {
-    return "balloons";
+  // 3. Kunci Pose Telapak Terbuka (Semua 4 jari + ibu jari terbuka lebar) -> Konfeti
+  if (indexExt && middleExt && ringExt && pinkyExt && isThumbExtended(lm)) {
+    if (dist(lm[8], lm[20]) > palmSize * 0.5) {
+      return "confetti";
+    }
   }
 
-  // 4. Telapak tangan terbuka (4 jari utama terangkat) -> Konfeti
-  if (index && middle && ring && pinky) {
-    return "confetti";
+  // 4. Kunci Pose Jempol ke Atas / ke Bawah (Semua 4 jari menekuk rapat & jempol menjulur vertikal)
+  if (indexCurled && middleCurled && ringCurled && pinkyCurled) {
+    const thumbDy = lm[4].y - lm[2].y;
+    const thumbDx = Math.abs(lm[4].x - lm[2].x);
+    const thumbOut = dist(lm[4], lm[5]) > palmSize * 0.42;
+
+    if (thumbOut && Math.abs(thumbDy) > palmSize * 0.4 && Math.abs(thumbDy) > thumbDx * 0.8) {
+      return thumbDy < 0 ? "thumbsup" : "rain";
+    }
   }
 
   return null;
@@ -62,7 +83,11 @@ function isTwoHandHeart(handA: NormalizedPoint[], handB: NormalizedPoint[]): boo
   const avgIndexY = (handA[8].y + handB[8].y) * 0.5;
   const avgThumbY = (handA[4].y + handB[4].y) * 0.5;
 
-  return indexDist < avgPalm * 1.45 && thumbDist < avgPalm * 1.55 && avgThumbY > avgIndexY;
+  return (
+    indexDist < avgPalm * 1.35 &&
+    thumbDist < avgPalm * 1.45 &&
+    avgThumbY > avgIndexY + avgPalm * 0.08
+  );
 }
 
 export function classifyHands(hands: NormalizedPoint[][]): GestureResult {
@@ -70,19 +95,29 @@ export function classifyHands(hands: NormalizedPoint[][]): GestureResult {
     return { gesture: null, origin: null };
   }
 
-  if (hands.length >= 2 && isTwoHandHeart(hands[0], hands[1])) {
-    const cx = (hands[0][8].x + hands[1][8].x + hands[0][4].x + hands[1][4].x) / 4;
-    const cy = (hands[0][8].y + hands[1][8].y + hands[0][4].y + hands[1][4].y) / 4;
-    return { gesture: "hearts", origin: { x: cx, y: cy } };
+  // Prioritas 1: Gestur dua tangan (Hati & Dua Jempol ke Atas)
+  if (hands.length >= 2) {
+    if (isTwoHandHeart(hands[0], hands[1])) {
+      const cx = (hands[0][8].x + hands[1][8].x + hands[0][4].x + hands[1][4].x) / 4;
+      const cy = (hands[0][8].y + hands[1][8].y + hands[0][4].y + hands[1][4].y) / 4;
+      return { gesture: "hearts", origin: { x: cx, y: cy } };
+    }
+
+    const g0 = classifySingleHand(hands[0]);
+    const g1 = classifySingleHand(hands[1]);
+    if (g0 === "thumbsup" && g1 === "thumbsup") {
+      const cx = (hands[0][4].x + hands[1][4].x) * 0.5;
+      const cy = (hands[0][4].y + hands[1][4].y) * 0.5;
+      return { gesture: "fireworks", origin: { x: cx, y: cy } };
+    }
+    if (g0 === "rain" && g1 === "rain") {
+      const cx = (hands[0][4].x + hands[1][4].x) * 0.5;
+      const cy = (hands[0][4].y + hands[1][4].y) * 0.5;
+      return { gesture: "rain", origin: { x: cx, y: cy } };
+    }
   }
 
-  // Dua jempol ke atas -> Petasan / Kembang Api (ala iOS Reactions)
-  if (hands.length >= 2 && classifySingleHand(hands[0]) === "thumbsup" && classifySingleHand(hands[1]) === "thumbsup") {
-    const cx = (hands[0][4].x + hands[1][4].x) * 0.5;
-    const cy = (hands[0][4].y + hands[1][4].y) * 0.5;
-    return { gesture: "fireworks", origin: { x: cx, y: cy } };
-  }
-
+  // Prioritas 2: Gestur satu tangan
   for (const lm of hands) {
     const g = classifySingleHand(lm);
     if (g) {
@@ -98,6 +133,7 @@ export class GestureStabilizer {
   private cooldownMs: number;
   private candidate: EffectType | null = null;
   private candidateStart = 0;
+  private candidateHits = 0;
   private lastTriggeredAt = new Map<EffectType, number>();
 
   constructor({ holdMs = 180, cooldownMs = 450 }: { holdMs?: number; cooldownMs?: number } = {}) {
@@ -109,16 +145,19 @@ export class GestureStabilizer {
     if (!gesture) {
       this.candidate = null;
       this.candidateStart = 0;
+      this.candidateHits = 0;
       return null;
     }
 
     if (gesture !== this.candidate) {
       this.candidate = gesture;
       this.candidateStart = now;
+      this.candidateHits = 1;
       return null;
     }
 
-    if (now - this.candidateStart < this.holdMs) {
+    this.candidateHits += 1;
+    if (this.candidateHits < 2 || now - this.candidateStart < this.holdMs) {
       return null;
     }
 
