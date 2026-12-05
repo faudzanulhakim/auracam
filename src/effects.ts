@@ -1,9 +1,6 @@
-/**
- * Engine efek visual halus (60fps) yang disesuaikan dengan animasi Reactions iPhone.
- * Menggunakan sprite offscreen untuk awan & hati 3D agar animasi ringan dan mulus.
- */
+import type { EffectType, NormalizedPoint } from "./types";
 
-const EFFECT_DURATION = {
+const EFFECT_DURATION: Record<EffectType, number> = {
   rain: 4.8,
   hearts: 4.4,
   lasers: 4.8,
@@ -12,25 +9,96 @@ const EFFECT_DURATION = {
   confetti: 4.2,
 };
 
-function rand(min, max) {
+interface RainParticle {
+  x: number;
+  y: number;
+  len: number;
+  speed: number;
+  alpha: number;
+  width: number;
+}
+
+interface HeartParticle {
+  x: number;
+  y: number;
+  delay: number;
+  size: number;
+  vx: number;
+  vy: number;
+  swayAmp: number;
+  swayFreq: number;
+  tiltFreq: number;
+  phase: number;
+}
+
+interface LaserBeam {
+  baseAngle: number;
+  sweepSpeed: number;
+  sweepAmp: number;
+  width: number;
+  phase: number;
+}
+
+interface ThumbsUpParticle {
+  x: number;
+  y: number;
+  delay: number;
+  size: number;
+  vy: number;
+  phase: number;
+}
+
+interface BalloonParticle {
+  x: number;
+  y: number;
+  delay: number;
+  r: number;
+  vy: number;
+  sway: number;
+  phase: number;
+  color: string;
+}
+
+interface ConfettiParticle {
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  w: number;
+  h: number;
+  rot: number;
+  rotSpeed: number;
+  flipSpeed: number;
+  color: string;
+}
+
+type ActiveEffect =
+  | { type: "rain"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: RainParticle[] }
+  | { type: "hearts"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: HeartParticle[] }
+  | { type: "lasers"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: LaserBeam[] }
+  | { type: "thumbsup"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: ThumbsUpParticle[] }
+  | { type: "balloons"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: BalloonParticle[] }
+  | { type: "confetti"; origin: NormalizedPoint; fromGesture: boolean; elapsed: number; duration: number; particles: ConfettiParticle[] };
+
+function rand(min: number, max: number): number {
   return min + Math.random() * (max - min);
 }
 
-function clamp(v, min, max) {
+function clamp(v: number, min: number, max: number): number {
   return Math.max(min, Math.min(max, v));
 }
 
-function easeOutBack(t) {
+function easeOutBack(t: number): number {
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
 }
 
-function easeOutCubic(t) {
+function easeOutCubic(t: number): number {
   return 1 - Math.pow(1 - t, 3);
 }
 
-function envelope(elapsed, duration, fadeIn = 0.42, fadeOut = 0.9) {
+function envelope(elapsed: number, duration: number, fadeIn = 0.42, fadeOut = 0.9): number {
   if (elapsed < 0 || elapsed > duration) return 0;
   if (elapsed < fadeIn) return easeOutCubic(elapsed / fadeIn);
   if (elapsed > duration - fadeOut) {
@@ -41,24 +109,28 @@ function envelope(elapsed, duration, fadeIn = 0.42, fadeOut = 0.9) {
 }
 
 export class EffectsEngine {
+  private active: ActiveEffect[] = [];
+  private cloudSprite: HTMLCanvasElement | null;
+  private heartSprite: HTMLCanvasElement | null;
+
   constructor() {
-    this.active = [];
-    this.cloudSprite = this.#buildCloudSprite();
-    this.heartSprite = this.#buildHeartSprite();
+    this.cloudSprite = this.buildCloudSprite();
+    this.heartSprite = this.buildHeartSprite();
   }
 
-  hasBackgroundEffects() {
+  hasBackgroundEffects(): boolean {
     return this.active.some((fx) => fx.type === "lasers");
   }
 
-  #buildCloudSprite() {
+  private buildCloudSprite(): HTMLCanvasElement | null {
     if (typeof document === "undefined") return null;
     const c = document.createElement("canvas");
     c.width = 720;
     c.height = 260;
     const g = c.getContext("2d");
+    if (!g) return null;
 
-    const puffs = [
+    const puffs: [number, number, number, number][] = [
       [140, 145, 92, 0.85],
       [235, 118, 112, 0.94],
       [360, 96, 128, 0.98],
@@ -90,12 +162,13 @@ export class EffectsEngine {
     return c;
   }
 
-  #buildHeartSprite() {
+  private buildHeartSprite(): HTMLCanvasElement | null {
     if (typeof document === "undefined") return null;
     const c = document.createElement("canvas");
     c.width = 160;
     c.height = 160;
     const g = c.getContext("2d");
+    if (!g) return null;
 
     g.translate(80, 84);
     const s = 92;
@@ -126,8 +199,12 @@ export class EffectsEngine {
     return c;
   }
 
-  trigger(type, origin = { x: 0.5, y: 0.5 }, { fromGesture = false } = {}) {
-    const duration = EFFECT_DURATION[type] ?? 4.0;
+  trigger(
+    type: EffectType,
+    origin: NormalizedPoint = { x: 0.5, y: 0.5 },
+    { fromGesture = false }: { fromGesture?: boolean } = {},
+  ): void {
+    const duration = EFFECT_DURATION[type];
     const existing = this.active.find((fx) => fx.type === type);
 
     if (fromGesture) {
@@ -145,117 +222,126 @@ export class EffectsEngine {
       return;
     }
 
-    this.active.push({
-      type,
-      origin,
-      fromGesture,
-      elapsed: 0,
-      duration,
-      particles: this.#createParticles(type, origin),
-    });
+    const base = { origin, fromGesture, elapsed: 0, duration };
+    switch (type) {
+      case "rain":
+        this.active.push({ ...base, type: "rain", particles: this.createRainParticles() });
+        break;
+      case "hearts":
+        this.active.push({ ...base, type: "hearts", particles: this.createHeartParticles(origin) });
+        break;
+      case "lasers":
+        this.active.push({ ...base, type: "lasers", particles: this.createLaserBeams() });
+        break;
+      case "thumbsup":
+        this.active.push({ ...base, type: "thumbsup", particles: this.createThumbsUpParticles() });
+        break;
+      case "balloons":
+        this.active.push({ ...base, type: "balloons", particles: this.createBalloonParticles() });
+        break;
+      case "confetti":
+        this.active.push({ ...base, type: "confetti", particles: this.createConfettiParticles() });
+        break;
+    }
   }
 
-  keepAlive(type) {
+  keepAlive(type: EffectType): void {
     const fx = this.active.find((item) => item.type === type);
     if (fx) {
       fx.duration = Math.max(fx.duration, fx.elapsed + 1.1);
     }
   }
 
-  release(type, fadeSec = 0.55) {
+  release(type: EffectType, fadeSec = 0.55): void {
     const fx = this.active.find((item) => item.type === type && item.fromGesture);
     if (fx) {
       fx.duration = Math.min(fx.duration, fx.elapsed + fadeSec);
     }
   }
 
-  #createParticles(type, origin) {
-    if (type === "rain") {
-      return Array.from({ length: 240 }, (_, i) => {
-        const layer = i % 3;
-        return {
-          x: rand(0.1, 0.9),
-          y: rand(0.08, 1.05),
-          len: layer === 2 ? rand(48, 86) : layer === 1 ? rand(32, 56) : rand(20, 38),
-          speed: layer === 2 ? rand(1.65, 2.2) : rand(1.1, 1.6),
-          alpha: layer === 2 ? rand(0.45, 0.75) : rand(0.22, 0.44),
-          width: layer === 2 ? 1.8 : 1.15,
-        };
-      });
-    }
-
-    if (type === "hearts") {
-      const ox = clamp(origin?.x ?? 0.5, 0.25, 0.75);
-      const oy = clamp(origin?.y ?? 0.64, 0.35, 0.82);
-      return Array.from({ length: 16 }, (_, i) => ({
-        x: ox + rand(-0.09, 0.09),
-        y: oy + rand(-0.03, 0.05),
-        delay: i * 0.1,
-        size: rand(56, 98),
-        vx: rand(-0.03, 0.03),
-        vy: rand(0.13, 0.22),
-        swayAmp: rand(0.01, 0.025),
-        swayFreq: rand(1.7, 2.8),
-        tiltFreq: rand(1.4, 2.4),
-        phase: rand(0, Math.PI * 2),
-      }));
-    }
-
-    if (type === "lasers") {
-      return Array.from({ length: 6 }, (_, i) => ({
-        baseAngle: -Math.PI * 0.96 + (i / 5) * (Math.PI * 0.92),
-        sweepSpeed: rand(0.65, 1.1) * (i % 2 === 0 ? 1 : -1),
-        sweepAmp: rand(0.1, 0.19),
-        width: rand(0.12, 0.19),
-        phase: rand(0, Math.PI * 2),
-      }));
-    }
-
-    if (type === "thumbsup") {
-      return Array.from({ length: 16 }, (_, i) => ({
-        x: rand(0.2, 0.8),
-        y: rand(0.58, 0.92),
-        delay: i * 0.06,
-        size: rand(26, 44),
-        vy: rand(0.2, 0.34),
-        phase: rand(0, Math.PI * 2),
-      }));
-    }
-
-    if (type === "balloons") {
-      const palette = ["#ff453a", "#ffd60a", "#30d158", "#0a84ff", "#ff375f", "#bf5af2"];
-      return Array.from({ length: 18 }, (_, i) => ({
-        x: rand(0.08, 0.92),
-        y: rand(0.96, 1.32),
-        delay: i * 0.05,
-        r: rand(22, 36),
-        vy: rand(0.2, 0.34),
-        sway: rand(0.012, 0.03),
-        phase: rand(0, Math.PI * 2),
-        color: palette[i % palette.length],
-      }));
-    }
-
-    if (type === "confetti") {
-      const palette = ["#ff3b30", "#ffcc00", "#34c759", "#00c7be", "#007aff", "#ff2d55"];
-      return Array.from({ length: 90 }, () => ({
-        x: rand(0.04, 0.96),
-        y: rand(-0.28, 0.08),
-        vx: rand(-0.06, 0.06),
-        vy: rand(0.22, 0.48),
-        w: rand(7, 13),
-        h: rand(10, 18),
-        rot: rand(0, Math.PI * 2),
-        rotSpeed: rand(-5, 5),
-        flipSpeed: rand(4, 8),
-        color: palette[Math.floor(Math.random() * palette.length)],
-      }));
-    }
-
-    return [];
+  private createRainParticles(): RainParticle[] {
+    return Array.from({ length: 240 }, (_, i) => {
+      const layer = i % 3;
+      return {
+        x: rand(0.1, 0.9),
+        y: rand(0.08, 1.05),
+        len: layer === 2 ? rand(48, 86) : layer === 1 ? rand(32, 56) : rand(20, 38),
+        speed: layer === 2 ? rand(1.65, 2.2) : rand(1.1, 1.6),
+        alpha: layer === 2 ? rand(0.45, 0.75) : rand(0.22, 0.44),
+        width: layer === 2 ? 1.8 : 1.15,
+      };
+    });
   }
 
-  advance(dt) {
+  private createHeartParticles(origin: NormalizedPoint): HeartParticle[] {
+    const ox = clamp(origin?.x ?? 0.5, 0.25, 0.75);
+    const oy = clamp(origin?.y ?? 0.64, 0.35, 0.82);
+    return Array.from({ length: 16 }, (_, i) => ({
+      x: ox + rand(-0.09, 0.09),
+      y: oy + rand(-0.03, 0.05),
+      delay: i * 0.1,
+      size: rand(56, 98),
+      vx: rand(-0.03, 0.03),
+      vy: rand(0.13, 0.22),
+      swayAmp: rand(0.01, 0.025),
+      swayFreq: rand(1.7, 2.8),
+      tiltFreq: rand(1.4, 2.4),
+      phase: rand(0, Math.PI * 2),
+    }));
+  }
+
+  private createLaserBeams(): LaserBeam[] {
+    return Array.from({ length: 6 }, (_, i) => ({
+      baseAngle: -Math.PI * 0.96 + (i / 5) * (Math.PI * 0.92),
+      sweepSpeed: rand(0.65, 1.1) * (i % 2 === 0 ? 1 : -1),
+      sweepAmp: rand(0.1, 0.19),
+      width: rand(0.12, 0.19),
+      phase: rand(0, Math.PI * 2),
+    }));
+  }
+
+  private createThumbsUpParticles(): ThumbsUpParticle[] {
+    return Array.from({ length: 16 }, (_, i) => ({
+      x: rand(0.2, 0.8),
+      y: rand(0.58, 0.92),
+      delay: i * 0.06,
+      size: rand(26, 44),
+      vy: rand(0.2, 0.34),
+      phase: rand(0, Math.PI * 2),
+    }));
+  }
+
+  private createBalloonParticles(): BalloonParticle[] {
+    const palette = ["#ff453a", "#ffd60a", "#30d158", "#0a84ff", "#ff375f", "#bf5af2"];
+    return Array.from({ length: 18 }, (_, i) => ({
+      x: rand(0.08, 0.92),
+      y: rand(0.96, 1.32),
+      delay: i * 0.05,
+      r: rand(22, 36),
+      vy: rand(0.2, 0.34),
+      sway: rand(0.012, 0.03),
+      phase: rand(0, Math.PI * 2),
+      color: palette[i % palette.length],
+    }));
+  }
+
+  private createConfettiParticles(): ConfettiParticle[] {
+    const palette = ["#ff3b30", "#ffcc00", "#34c759", "#00c7be", "#007aff", "#ff2d55"];
+    return Array.from({ length: 90 }, () => ({
+      x: rand(0.04, 0.96),
+      y: rand(-0.28, 0.08),
+      vx: rand(-0.06, 0.06),
+      vy: rand(0.22, 0.48),
+      w: rand(7, 13),
+      h: rand(10, 18),
+      rot: rand(0, Math.PI * 2),
+      rotSpeed: rand(-5, 5),
+      flipSpeed: rand(4, 8),
+      color: palette[Math.floor(Math.random() * palette.length)],
+    }));
+  }
+
+  advance(dt: number): void {
     for (let i = this.active.length - 1; i >= 0; i--) {
       const fx = this.active[i];
       fx.elapsed += dt;
@@ -265,42 +351,49 @@ export class EffectsEngine {
     }
   }
 
-  drawBackground(ctx, w, h) {
+  drawBackground(ctx: CanvasRenderingContext2D, w: number, h: number): void {
     for (const fx of this.active) {
       if (fx.type !== "lasers") continue;
       const alpha = envelope(fx.elapsed, fx.duration);
       ctx.save();
-      this.#drawLasers(ctx, w, h, fx, alpha);
+      this.drawLasers(ctx, w, h, fx, alpha);
       ctx.restore();
     }
   }
 
-  drawForeground(ctx, w, h, dt) {
+  drawForeground(ctx: CanvasRenderingContext2D, w: number, h: number, dt: number): void {
     for (const fx of this.active) {
       const alpha = envelope(fx.elapsed, fx.duration);
       ctx.save();
       switch (fx.type) {
         case "rain":
-          this.#drawRain(ctx, w, h, dt, fx, alpha);
+          this.drawRain(ctx, w, h, dt, fx, alpha);
           break;
         case "hearts":
-          this.#drawHearts(ctx, w, h, dt, fx, alpha);
+          this.drawHearts(ctx, w, h, dt, fx, alpha);
           break;
         case "thumbsup":
-          this.#drawThumbsUp(ctx, w, h, dt, fx, alpha);
+          this.drawThumbsUp(ctx, w, h, dt, fx, alpha);
           break;
         case "balloons":
-          this.#drawBalloons(ctx, w, h, dt, fx, alpha);
+          this.drawBalloons(ctx, w, h, dt, fx, alpha);
           break;
         case "confetti":
-          this.#drawConfetti(ctx, w, h, dt, fx, alpha);
+          this.drawConfetti(ctx, w, h, dt, fx, alpha);
           break;
       }
       ctx.restore();
     }
   }
 
-  #drawRain(ctx, w, h, dt, fx, alpha) {
+  private drawRain(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    dt: number,
+    fx: Extract<ActiveEffect, { type: "rain" }>,
+    alpha: number,
+  ): void {
     ctx.fillStyle = `rgba(24, 30, 42, ${0.14 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
@@ -314,7 +407,6 @@ export class EffectsEngine {
         p.x = rand(0.1, 0.9);
       }
 
-      // Fade halus saat tetesan keluar dari bawah awan dan sebelum hilang di bawah
       const topFade = clamp((p.y - 0.06) / 0.12, 0, 1);
       const bottomFade = p.y > 0.88 ? clamp((1.06 - p.y) / 0.18, 0, 1) : 1;
 
@@ -340,7 +432,14 @@ export class EffectsEngine {
     }
   }
 
-  #drawHearts(ctx, w, h, dt, fx, alpha) {
+  private drawHearts(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    dt: number,
+    fx: Extract<ActiveEffect, { type: "hearts" }>,
+    alpha: number,
+  ): void {
     if (!this.heartSprite) return;
 
     for (const p of fx.particles) {
@@ -368,12 +467,18 @@ export class EffectsEngine {
     }
   }
 
-  #drawLasers(ctx, w, h, fx, alpha) {
+  private drawLasers(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    fx: Extract<ActiveEffect, { type: "lasers" }>,
+    alpha: number,
+  ): void {
     ctx.fillStyle = `rgba(10, 8, 14, ${0.58 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
     const phase = clamp(fx.elapsed / fx.duration, 0, 1);
-    let mainHue;
+    let mainHue: number;
     if (phase < 0.35) {
       mainHue = 328 + (phase / 0.35) * 58;
     } else if (phase < 0.7) {
@@ -406,7 +511,7 @@ export class EffectsEngine {
         Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * 0.72 +
         Math.sin(fx.elapsed * beam.sweepSpeed * 0.53 + beam.phase * 1.7) * 0.28;
       const angle = beam.baseAngle + wave * beam.sweepAmp;
-      const beamHue = (mainHue + (beam.phase * 6) % 14) % 360;
+      const beamHue = (mainHue + ((beam.phase * 6) % 14)) % 360;
 
       const spread = beam.width;
       const x1 = originX + Math.cos(angle - spread) * reach;
@@ -443,7 +548,14 @@ export class EffectsEngine {
     }
   }
 
-  #drawThumbsUp(ctx, w, h, dt, fx, alpha) {
+  private drawThumbsUp(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    dt: number,
+    fx: Extract<ActiveEffect, { type: "thumbsup" }>,
+    alpha: number,
+  ): void {
     for (const p of fx.particles) {
       const localT = fx.elapsed - p.delay;
       if (localT <= 0) continue;
@@ -483,7 +595,14 @@ export class EffectsEngine {
     }
   }
 
-  #drawBalloons(ctx, w, h, dt, fx, alpha) {
+  private drawBalloons(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    dt: number,
+    fx: Extract<ActiveEffect, { type: "balloons" }>,
+    alpha: number,
+  ): void {
     for (const b of fx.particles) {
       const localT = fx.elapsed - b.delay;
       if (localT <= 0) continue;
@@ -515,7 +634,14 @@ export class EffectsEngine {
     }
   }
 
-  #drawConfetti(ctx, w, h, dt, fx, alpha) {
+  private drawConfetti(
+    ctx: CanvasRenderingContext2D,
+    w: number,
+    h: number,
+    dt: number,
+    fx: Extract<ActiveEffect, { type: "confetti" }>,
+    alpha: number,
+  ): void {
     for (const c of fx.particles) {
       c.y += c.vy * dt;
       c.x += c.vx * dt;

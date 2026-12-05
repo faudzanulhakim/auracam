@@ -1,8 +1,6 @@
-/**
- * Perekam video & foto lintas perangkat dari elemen <canvas>.
- */
+import type { CaptureResult } from "./types";
 
-function pickSupportedMimeType() {
+function pickSupportedMimeType(): string {
   if (typeof MediaRecorder === "undefined") return "";
   const candidates = [
     "video/mp4;codecs=avc1.42E01E,mp4a.40.2",
@@ -11,26 +9,28 @@ function pickSupportedMimeType() {
     "video/webm;codecs=vp8,opus",
     "video/webm",
   ];
-  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) || "";
+  return candidates.find((type) => MediaRecorder.isTypeSupported(type)) ?? "";
 }
 
 export class CanvasRecorder {
-  constructor(canvas) {
+  private canvas: HTMLCanvasElement;
+  private recorder: MediaRecorder | null = null;
+  private chunks: Blob[] = [];
+  private lastUrl: string | null = null;
+  public isRecording = false;
+
+  constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.recorder = null;
-    this.chunks = [];
-    this.lastUrl = null;
-    this.isRecording = false;
   }
 
-  start(audioStream = null) {
+  start(audioStream: MediaStream | null = null): boolean {
     if (this.isRecording) return false;
     if (typeof MediaRecorder === "undefined" || !this.canvas.captureStream) {
       throw new Error("Browser ini belum mendukung perekaman video kanvas.");
     }
 
     const canvasStream = this.canvas.captureStream(30);
-    const tracks = [...canvasStream.getVideoTracks()];
+    const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
     if (audioStream) {
       for (const track of audioStream.getAudioTracks()) {
         tracks.push(track);
@@ -43,7 +43,7 @@ export class CanvasRecorder {
 
     this.chunks = [];
     this.recorder = new MediaRecorder(combined, options);
-    this.recorder.ondataavailable = (e) => {
+    this.recorder.ondataavailable = (e: BlobEvent) => {
       if (e.data && e.data.size > 0) {
         this.chunks.push(e.data);
       }
@@ -54,16 +54,17 @@ export class CanvasRecorder {
     return true;
   }
 
-  stop() {
+  stop(): Promise<CaptureResult | null> {
     return new Promise((resolve, reject) => {
       if (!this.recorder || !this.isRecording) {
         resolve(null);
         return;
       }
 
-      this.recorder.onstop = () => {
+      const activeRecorder = this.recorder;
+      activeRecorder.onstop = () => {
         this.isRecording = false;
-        const mimeType = this.recorder.mimeType || "video/webm";
+        const mimeType = activeRecorder.mimeType || "video/webm";
         const blob = new Blob(this.chunks, { type: mimeType });
         if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
         this.lastUrl = URL.createObjectURL(blob);
@@ -71,16 +72,16 @@ export class CanvasRecorder {
         resolve({ url: this.lastUrl, ext, blob });
       };
 
-      this.recorder.onerror = (err) => {
+      activeRecorder.onerror = (err) => {
         this.isRecording = false;
         reject(err);
       };
 
-      this.recorder.stop();
+      activeRecorder.stop();
     });
   }
 
-  capturePhoto() {
+  capturePhoto(): Promise<CaptureResult | null> {
     return new Promise((resolve) => {
       this.canvas.toBlob((blob) => {
         if (!blob) {

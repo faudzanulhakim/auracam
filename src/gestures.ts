@@ -1,15 +1,15 @@
-/**
- * Klasifikasi gestur tangan berbasis MediaPipe HandLandmarker (21 landmark per tangan).
- * Mengembalikan nama efek: 'rain' | 'hearts' | 'lasers' | 'thumbsup' | 'balloons' | 'confetti' | null
- */
+import type { EffectType, GestureResult, NormalizedPoint } from "./types";
 
-function dist(a, b) {
-  const dx = a.x - b.x;
-  const dy = a.y - b.y;
-  return Math.hypot(dx, dy);
+function dist(a: NormalizedPoint, b: NormalizedPoint): number {
+  return Math.hypot(a.x - b.x, a.y - b.y);
 }
 
-function isFingerExtended(lm, tipIdx, pipIdx, mcpIdx) {
+function isFingerExtended(
+  lm: NormalizedPoint[],
+  tipIdx: number,
+  pipIdx: number,
+  mcpIdx: number,
+): boolean {
   const wrist = lm[0];
   const dTip = dist(wrist, lm[tipIdx]);
   const dPip = dist(wrist, lm[pipIdx]);
@@ -17,26 +17,18 @@ function isFingerExtended(lm, tipIdx, pipIdx, mcpIdx) {
   return dTip > dPip * 1.12 && dTip > dMcp * 1.25;
 }
 
-function isThumbExtended(lm) {
-  const pinkyMcp = lm[17];
-  const thumbTip = lm[4];
-  const thumbIp = lm[3];
-  return dist(thumbTip, pinkyMcp) > dist(thumbIp, pinkyMcp) * 1.08;
-}
-
-function classifySingleHand(lm) {
+function classifySingleHand(lm: NormalizedPoint[]): EffectType | null {
   const index = isFingerExtended(lm, 8, 6, 5);
   const middle = isFingerExtended(lm, 12, 10, 9);
   const ring = isFingerExtended(lm, 16, 14, 13);
   const pinky = isFingerExtended(lm, 20, 18, 17);
-  const thumb = isThumbExtended(lm);
 
-  // 1. Pose Rock / ILY (Telunjuk & kelingking terangkat, tengah & manis menekuk) -> Laser Pesta
+  // 1. Pose Rock / ILY (Telunjuk & kelingking terangkat) -> Laser Pesta
   if (index && pinky && !middle && !ring) {
     return "lasers";
   }
 
-  // 2. Jempol ke atas / ke bawah (keempat jari lain menekuk, toleran terhadap sudut miring)
+  // 2. Jempol ke atas / ke bawah (empat jari lain menekuk, toleran sudut miring)
   if (!index && !middle && !ring && !pinky) {
     const thumbDy = lm[4].y - lm[2].y;
     const thumbDx = Math.abs(lm[4].x - lm[2].x);
@@ -60,7 +52,7 @@ function classifySingleHand(lm) {
   return null;
 }
 
-function isTwoHandHeart(handA, handB) {
+function isTwoHandHeart(handA: NormalizedPoint[], handB: NormalizedPoint[]): boolean {
   const palmA = dist(handA[0], handA[9]) || 0.12;
   const palmB = dist(handB[0], handB[9]) || 0.12;
   const avgPalm = (palmA + palmB) * 0.5;
@@ -73,7 +65,7 @@ function isTwoHandHeart(handA, handB) {
   return indexDist < avgPalm * 1.45 && thumbDist < avgPalm * 1.55 && avgThumbY > avgIndexY;
 }
 
-export function classifyHands(hands) {
+export function classifyHands(hands: NormalizedPoint[][]): GestureResult {
   if (!hands || hands.length === 0) {
     return { gesture: null, origin: null };
   }
@@ -94,20 +86,19 @@ export function classifyHands(hands) {
   return { gesture: null, origin: null };
 }
 
-/**
- * Penstabil gestur: membutuhkan tahan ~350ms sebelum memicu efek,
- * dengan cooldown agar efek tidak terpicu berulang-ulang tanpa jeda.
- */
 export class GestureStabilizer {
-  constructor({ holdMs = 180, cooldownMs = 450 } = {}) {
+  private holdMs: number;
+  private cooldownMs: number;
+  private candidate: EffectType | null = null;
+  private candidateStart = 0;
+  private lastTriggeredAt = new Map<EffectType, number>();
+
+  constructor({ holdMs = 180, cooldownMs = 450 }: { holdMs?: number; cooldownMs?: number } = {}) {
     this.holdMs = holdMs;
     this.cooldownMs = cooldownMs;
-    this.candidate = null;
-    this.candidateStart = 0;
-    this.lastTriggeredAt = new Map();
   }
 
-  update(gesture, now = performance.now()) {
+  update(gesture: EffectType | null, now = performance.now()): EffectType | null {
     if (!gesture) {
       this.candidate = null;
       this.candidateStart = 0;
@@ -135,7 +126,7 @@ export class GestureStabilizer {
   }
 }
 
-export const GESTURE_LABELS = {
+export const GESTURE_LABELS: Record<EffectType, string> = {
   rain: "Awan Hujan",
   hearts: "Hati 3D",
   lasers: "Laser Pesta",
