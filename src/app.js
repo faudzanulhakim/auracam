@@ -39,7 +39,7 @@ const toastDownload = document.getElementById("toast-download");
 const fxChips = Array.from(document.querySelectorAll(".fx-chip"));
 
 const effects = new EffectsEngine();
-const stabilizer = new GestureStabilizer({ holdMs: 240, cooldownMs: 1200 });
+const stabilizer = new GestureStabilizer({ holdMs: 180, cooldownMs: 450 });
 const recorder = new CanvasRecorder(canvasEl);
 
 let handLandmarker = null;

@@ -36,13 +36,13 @@ function classifySingleHand(lm) {
     return "lasers";
   }
 
-  // 2. Jempol ke atas / ke bawah (keempat jari lain menekuk)
+  // 2. Jempol ke atas / ke bawah (keempat jari lain menekuk, toleran terhadap sudut miring)
   if (!index && !middle && !ring && !pinky) {
     const thumbDy = lm[4].y - lm[2].y;
     const thumbDx = Math.abs(lm[4].x - lm[2].x);
     const palmSize = dist(lm[0], lm[9]) || 0.1;
 
-    if (Math.abs(thumbDy) > palmSize * 0.45 && Math.abs(thumbDy) > thumbDx * 1.05) {
+    if (Math.abs(thumbDy) > palmSize * 0.35 && Math.abs(thumbDy) > thumbDx * 0.65) {
       return thumbDy < 0 ? "thumbsup" : "rain";
     }
   }
@@ -52,8 +52,8 @@ function classifySingleHand(lm) {
     return "balloons";
   }
 
-  // 4. Telapak tangan terbuka (semua jari terangkat) -> Konfeti
-  if (index && middle && ring && pinky && thumb) {
+  // 4. Telapak tangan terbuka (4 jari utama terangkat) -> Konfeti
+  if (index && middle && ring && pinky) {
     return "confetti";
   }
 
@@ -61,12 +61,16 @@ function classifySingleHand(lm) {
 }
 
 function isTwoHandHeart(handA, handB) {
+  const palmA = dist(handA[0], handA[9]) || 0.12;
+  const palmB = dist(handB[0], handB[9]) || 0.12;
+  const avgPalm = (palmA + palmB) * 0.5;
+
   const indexDist = dist(handA[8], handB[8]);
   const thumbDist = dist(handA[4], handB[4]);
   const avgIndexY = (handA[8].y + handB[8].y) * 0.5;
   const avgThumbY = (handA[4].y + handB[4].y) * 0.5;
 
-  return indexDist < 0.18 && thumbDist < 0.19 && avgThumbY > avgIndexY + 0.015;
+  return indexDist < avgPalm * 1.45 && thumbDist < avgPalm * 1.55 && avgThumbY > avgIndexY;
 }
 
 export function classifyHands(hands) {
@@ -95,7 +99,7 @@ export function classifyHands(hands) {
  * dengan cooldown agar efek tidak terpicu berulang-ulang tanpa jeda.
  */
 export class GestureStabilizer {
-  constructor({ holdMs = 240, cooldownMs = 1200 } = {}) {
+  constructor({ holdMs = 180, cooldownMs = 450 } = {}) {
     this.holdMs = holdMs;
     this.cooldownMs = cooldownMs;
     this.candidate = null;
