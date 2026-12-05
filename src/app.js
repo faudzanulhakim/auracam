@@ -286,7 +286,9 @@ function compositeSegmentedPerson(targetCtx, video, cw, ch, mirror, now) {
       return;
     }
 
-    const mask = masks[0];
+    // Pada selfie_segmenter, indeks 0 = background, indeks 1 = person (foreground)
+    const isSingleBgMask = masks.length === 1;
+    const mask = isSingleBgMask ? masks[0] : masks[1];
     const mw = mask.width;
     const mh = mask.height;
     const data = mask.getAsFloat32Array();
@@ -299,7 +301,7 @@ function compositeSegmentedPerson(targetCtx, video, cw, ch, mirror, now) {
 
     const pixels = maskImageData.data;
     for (let i = 0, len = data.length; i < len; i++) {
-      const conf = data[i];
+      const conf = isSingleBgMask ? 1 - data[i] : data[i];
       const alpha = conf <= 0.35 ? 0 : conf >= 0.72 ? 255 : ((conf - 0.35) * 689) | 0;
       const idx = i * 4;
       pixels[idx] = 255;
@@ -329,6 +331,7 @@ function compositeSegmentedPerson(targetCtx, video, cw, ch, mirror, now) {
 }
 
 function renderLoop(now) {
+  requestAnimationFrame(renderLoop);
   const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
   lastFrameTime = now;
   resizeCanvas();
@@ -347,36 +350,44 @@ function renderLoop(now) {
 
     if (hasBg) {
       effects.drawBackground(ctx, cw, ch);
-      compositeSegmentedPerson(ctx, videoEl, cw, ch, mirrorMode, now);
+      try {
+        compositeSegmentedPerson(ctx, videoEl, cw, ch, mirrorMode, now);
+      } catch (segErr) {
+        console.warn("Segmentasi frame gagal:", segErr);
+      }
     }
 
     if (handLandmarker && videoEl.currentTime !== lastVideoTime && now - lastDetectAt >= 90) {
       lastVideoTime = videoEl.currentTime;
       lastDetectAt = now;
-      const result = handLandmarker.detectForVideo(videoEl, now);
-      latestHands = result.landmarks || [];
-      const { gesture, origin } = classifyHands(latestHands);
+      try {
+        const result = handLandmarker.detectForVideo(videoEl, now);
+        latestHands = result.landmarks || [];
+        const { gesture, origin } = classifyHands(latestHands);
 
-      if (gesture) {
-        lastGestureSeenAt = now;
-        if (gesture === activeGesture) {
-          effects.keepAlive(gesture);
+        if (gesture) {
+          lastGestureSeenAt = now;
+          if (gesture === activeGesture) {
+            effects.keepAlive(gesture);
+          }
+        } else if (activeGesture && now - lastGestureSeenAt > 240) {
+          const fadeSec = activeGesture === "lasers" ? 1.8 : 0.55;
+          effects.release(activeGesture, fadeSec);
+          activeGesture = null;
+          setStatus("ready", "Kamera siap: coba gestur!");
+          fxChips.forEach((chip) => chip.classList.remove("is-active"));
         }
-      } else if (activeGesture && now - lastGestureSeenAt > 240) {
-        const fadeSec = activeGesture === "lasers" ? 1.8 : 0.55;
-        effects.release(activeGesture, fadeSec);
-        activeGesture = null;
-        setStatus("ready", "Kamera siap: coba gestur!");
-        fxChips.forEach((chip) => chip.classList.remove("is-active"));
-      }
 
-      const triggered = stabilizer.update(gesture, now);
-      if (triggered) {
-        activeGesture = triggered;
-        const mappedOrigin = origin
-          ? { x: mirrorMode ? 1 - origin.x : origin.x, y: origin.y }
-          : { x: 0.5, y: 0.5 };
-        triggerEffect(triggered, mappedOrigin, true);
+        const triggered = stabilizer.update(gesture, now);
+        if (triggered) {
+          activeGesture = triggered;
+          const mappedOrigin = origin
+            ? { x: mirrorMode ? 1 - origin.x : origin.x, y: origin.y }
+            : { x: 0.5, y: 0.5 };
+          triggerEffect(triggered, mappedOrigin, true);
+        }
+      } catch (detErr) {
+        console.warn("Deteksi gestur frame gagal:", detErr);
       }
     }
 
@@ -390,7 +401,6 @@ function renderLoop(now) {
 
   effects.drawForeground(ctx, cw, ch, dt);
   effects.advance(dt);
-  requestAnimationFrame(renderLoop);
 }
 
 function showCaptureToast(message, url, filename) {
