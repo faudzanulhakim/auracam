@@ -286,9 +286,8 @@ function compositeSegmentedPerson(targetCtx, video, cw, ch, mirror, now) {
       return;
     }
 
-    // Pada selfie_segmenter, indeks 0 = background, indeks 1 = person (foreground)
-    const isSingleBgMask = masks.length === 1;
-    const mask = isSingleBgMask ? masks[0] : masks[1];
+    // Pada selfie_segmenter.tflite, masks[0] (atau masks[1] jika 2 kelas) adalah probabilitas orang (1.0 = orang)
+    const mask = masks.length > 1 ? masks[1] : masks[0];
     const mw = mask.width;
     const mh = mask.height;
     const data = mask.getAsFloat32Array();
@@ -301,7 +300,7 @@ function compositeSegmentedPerson(targetCtx, video, cw, ch, mirror, now) {
 
     const pixels = maskImageData.data;
     for (let i = 0, len = data.length; i < len; i++) {
-      const conf = isSingleBgMask ? 1 - data[i] : data[i];
+      const conf = data[i];
       const alpha = conf <= 0.35 ? 0 : conf >= 0.72 ? 255 : ((conf - 0.35) * 689) | 0;
       const idx = i * 4;
       pixels[idx] = 255;
