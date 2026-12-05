@@ -59,13 +59,13 @@ function classifySingleHand(lm: NormalizedPoint[]): EffectType | null {
     }
   }
 
-  // 4. Kunci Pose Jempol ke Atas / ke Bawah (Semua 4 jari menekuk rapat & jempol menjulur vertikal)
-  if (indexCurled && middleCurled && ringCurled && pinkyCurled) {
+  // 4. Kunci Pose Jempol ke Atas / ke Bawah (Semua 4 jari menekuk rapat & jempol menjulur jelas keluar dari kepalan)
+  if (indexCurled && middleCurled && ringCurled && pinkyCurled && isThumbExtended(lm)) {
     const thumbDy = lm[4].y - lm[2].y;
     const thumbDx = Math.abs(lm[4].x - lm[2].x);
-    const thumbOut = dist(lm[4], lm[5]) > palmSize * 0.42;
+    const thumbOut = dist(lm[4], lm[5]) > palmSize * 0.52;
 
-    if (thumbOut && Math.abs(thumbDy) > palmSize * 0.4 && Math.abs(thumbDy) > thumbDx * 0.8) {
+    if (thumbOut && Math.abs(thumbDy) > palmSize * 0.48 && Math.abs(thumbDy) > thumbDx * 0.9) {
       return thumbDy < 0 ? "thumbsup" : "rain";
     }
   }
@@ -74,6 +74,11 @@ function classifySingleHand(lm: NormalizedPoint[]): EffectType | null {
 }
 
 function isTwoHandHeart(handA: NormalizedPoint[], handB: NormalizedPoint[]): boolean {
+  // Jangan anggap sebagai hati jika salah satu tangan terbuka lebar (telapak terbuka = Konfeti)
+  if (classifySingleHand(handA) === "confetti" || classifySingleHand(handB) === "confetti") {
+    return false;
+  }
+
   const palmA = dist(handA[0], handA[9]) || 0.12;
   const palmB = dist(handB[0], handB[9]) || 0.12;
   const avgPalm = (palmA + palmB) * 0.5;
@@ -83,10 +88,11 @@ function isTwoHandHeart(handA: NormalizedPoint[], handB: NormalizedPoint[]): boo
   const avgIndexY = (handA[8].y + handB[8].y) * 0.5;
   const avgThumbY = (handA[4].y + handB[4].y) * 0.5;
 
+  // Ujung telunjuk dan ujung jempol harus benar-benar bertemu/sangat dekat membentuk hati
   return (
-    indexDist < avgPalm * 1.35 &&
-    thumbDist < avgPalm * 1.45 &&
-    avgThumbY > avgIndexY + avgPalm * 0.08
+    indexDist < avgPalm * 0.62 &&
+    thumbDist < avgPalm * 0.62 &&
+    avgThumbY > avgIndexY + avgPalm * 0.12
   );
 }
 
@@ -136,7 +142,7 @@ export class GestureStabilizer {
   private candidateHits = 0;
   private lastTriggeredAt = new Map<EffectType, number>();
 
-  constructor({ holdMs = 180, cooldownMs = 450 }: { holdMs?: number; cooldownMs?: number } = {}) {
+  constructor({ holdMs = 260, cooldownMs = 450 }: { holdMs?: number; cooldownMs?: number } = {}) {
     this.holdMs = holdMs;
     this.cooldownMs = cooldownMs;
   }
@@ -157,7 +163,7 @@ export class GestureStabilizer {
     }
 
     this.candidateHits += 1;
-    if (this.candidateHits < 2 || now - this.candidateStart < this.holdMs) {
+    if (this.candidateHits < 3 || now - this.candidateStart < this.holdMs) {
       return null;
     }
 

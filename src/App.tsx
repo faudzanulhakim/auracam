@@ -94,7 +94,7 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const effectsRef = useRef<EffectsEngine | null>(null);
-  const stabilizerRef = useRef(new GestureStabilizer({ holdMs: 180, cooldownMs: 450 }));
+  const stabilizerRef = useRef(new GestureStabilizer({ holdMs: 260, cooldownMs: 450 }));
   const recorderRef = useRef<CanvasRecorder | null>(null);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
