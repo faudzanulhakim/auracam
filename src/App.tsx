@@ -110,6 +110,8 @@ export function App() {
   const mirrorRef = useRef(true);
   const landmarksRef = useRef(false);
   const demoRef = useRef(false);
+  const toastTimerRef = useRef<number | null>(null);
+  const recTimerRef = useRef<number | null>(null);
 
   const [overlayOpen, setOverlayOpen] = useState(true);
   const [stateNote, setStateNote] = useState("");
@@ -145,6 +147,13 @@ export function App() {
     if (canvasRef.current) {
       recorderRef.current = new CanvasRecorder(canvasRef.current);
     }
+
+    return () => {
+      mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
+      audioStreamRef.current?.getTracks().forEach((t) => t.stop());
+      if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+      if (recTimerRef.current) window.clearInterval(recTimerRef.current);
+    };
   }, []);
 
   const triggerEffect = useCallback(
@@ -454,7 +463,8 @@ export function App() {
 
   const showCaptureToast = (message: string, url: string, filename: string) => {
     setToast({ message, url, filename });
-    window.setTimeout(() => setToast(null), 8000);
+    if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = window.setTimeout(() => setToast(null), 8000);
   };
 
   const toggleMic = async () => {
@@ -512,9 +522,10 @@ export function App() {
         setIsRecording(true);
         const startMs = Date.now();
         setRecTime("00:00");
-        const timer = window.setInterval(() => {
+        if (recTimerRef.current) window.clearInterval(recTimerRef.current);
+        recTimerRef.current = window.setInterval(() => {
           if (!recorderRef.current?.isRecording) {
-            window.clearInterval(timer);
+            if (recTimerRef.current) window.clearInterval(recTimerRef.current);
             return;
           }
           setRecTime(formatDuration(Date.now() - startMs));
@@ -524,6 +535,7 @@ export function App() {
         setStatusText(err instanceof Error ? err.message : "Gagal merekam");
       }
     } else {
+      if (recTimerRef.current) window.clearInterval(recTimerRef.current);
       setIsRecording(false);
       const result = await recorder.stop();
       if (result) {
