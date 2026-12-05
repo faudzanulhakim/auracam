@@ -411,7 +411,7 @@ export function App() {
                 effects.keepAlive(gesture);
               }
             } else if (activeGesture && now - lastGestureSeenAt > 240) {
-              const fadeSec = activeGesture === "lasers" ? 1.8 : 0.55;
+              const fadeSec = activeGesture === "lasers" ? 1.8 : 0.95;
               effects.release(activeGesture, fadeSec);
               activeGesture = null;
               setStatusKind("ready");

@@ -477,14 +477,15 @@ export class EffectsEngine {
     ctx.fillStyle = `rgba(10, 8, 14, ${0.58 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
-    const phase = clamp(fx.elapsed / fx.duration, 0, 1);
+    // Siklus warna tetap berbasis waktu (Pink -> Oranye -> Hijau -> Pink) agar transisi tidak macet saat gestur ditahan
+    const cycle = (fx.elapsed % 4.2) / 4.2;
     let mainHue: number;
-    if (phase < 0.35) {
-      mainHue = 328 + (phase / 0.35) * 58;
-    } else if (phase < 0.7) {
-      mainHue = 26 + ((phase - 0.35) / 0.35) * 82;
+    if (cycle < 0.34) {
+      mainHue = 328 + (cycle / 0.34) * 58;
+    } else if (cycle < 0.68) {
+      mainHue = 26 + ((cycle - 0.34) / 0.34) * 86;
     } else {
-      mainHue = 108 + ((phase - 0.7) / 0.3) * 40;
+      mainHue = 112 + ((cycle - 0.68) / 0.32) * 216;
     }
     mainHue = mainHue % 360;
 
