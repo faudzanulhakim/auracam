@@ -23,3 +23,22 @@ export interface CaptureResult {
   ext: "mp4" | "webm" | "png";
   blob: Blob;
 }
+
+export interface HandLandmarkerLike {
+  detectForVideo(video: HTMLVideoElement, timestampMs: number): {
+    landmarks?: NormalizedPoint[][];
+  };
+}
+
+export interface ConfidenceMaskLike {
+  width: number;
+  height: number;
+  getAsFloat32Array(): Float32Array;
+}
+
+export interface ImageSegmenterLike {
+  segmentForVideo(video: HTMLVideoElement, timestampMs: number): {
+    confidenceMasks?: ConfidenceMaskLike[];
+    close?(): void;
+  };
+}

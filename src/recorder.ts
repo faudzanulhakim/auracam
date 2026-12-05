@@ -15,6 +15,7 @@ function pickSupportedMimeType(): string {
 export class CanvasRecorder {
   private canvas: HTMLCanvasElement;
   private recorder: MediaRecorder | null = null;
+  private canvasStream: MediaStream | null = null;
   private chunks: Blob[] = [];
   private lastUrl: string | null = null;
   public isRecording = false;
@@ -30,6 +31,7 @@ export class CanvasRecorder {
     }
 
     const canvasStream = this.canvas.captureStream(30);
+    this.canvasStream = canvasStream;
     const tracks: MediaStreamTrack[] = [...canvasStream.getVideoTracks()];
     if (audioStream) {
       for (const track of audioStream.getAudioTracks()) {
@@ -64,6 +66,8 @@ export class CanvasRecorder {
       const activeRecorder = this.recorder;
       activeRecorder.onstop = () => {
         this.isRecording = false;
+        this.canvasStream?.getTracks().forEach((t) => t.stop());
+        this.canvasStream = null;
         const mimeType = activeRecorder.mimeType || "video/webm";
         const blob = new Blob(this.chunks, { type: mimeType });
         if (this.lastUrl) URL.revokeObjectURL(this.lastUrl);
@@ -74,6 +78,8 @@ export class CanvasRecorder {
 
       activeRecorder.onerror = (err) => {
         this.isRecording = false;
+        this.canvasStream?.getTracks().forEach((t) => t.stop());
+        this.canvasStream = null;
         reject(err);
       };
 

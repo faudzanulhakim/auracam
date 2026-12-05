@@ -2,7 +2,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { EffectsEngine } from "./effects";
 import { classifyHands, GESTURE_LABELS, GestureStabilizer } from "./gestures";
 import { CanvasRecorder } from "./recorder";
-import type { EffectType, NormalizedPoint } from "./types";
+import type {
+  EffectType,
+  HandLandmarkerLike,
+  ImageSegmenterLike,
+  NormalizedPoint,
+} from "./types";
 
 const VISION_BUNDLE_URL =
   "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs";
@@ -97,10 +102,8 @@ export function App() {
   const stabilizerRef = useRef(new GestureStabilizer({ holdMs: 260, cooldownMs: 450 }));
   const recorderRef = useRef<CanvasRecorder | null>(null);
 
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const handLandmarkerRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const imageSegmenterRef = useRef<any>(null);
+  const handLandmarkerRef = useRef<HandLandmarkerLike | null>(null);
+  const imageSegmenterRef = useRef<ImageSegmenterLike | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
   const audioStreamRef = useRef<MediaStream | null>(null);
 
@@ -184,8 +187,11 @@ export function App() {
     if (handLandmarkerRef.current) return;
     setStatusKind("loading");
     setStatusText("Menyiapkan pelacak tangan...");
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const vision: any = await import(/* @vite-ignore */ VISION_BUNDLE_URL);
+    const vision = (await import(/* @vite-ignore */ VISION_BUNDLE_URL)) as {
+      FilesetResolver: { forVisionTasks(url: string): Promise<unknown> };
+      HandLandmarker: { createFromOptions(fileset: unknown, opts: unknown): Promise<HandLandmarkerLike> };
+      ImageSegmenter: { createFromOptions(fileset: unknown, opts: unknown): Promise<ImageSegmenterLike> };
+    };
     const fileset = await vision.FilesetResolver.forVisionTasks(WASM_BASE_URL);
 
     handLandmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
@@ -318,7 +324,7 @@ export function App() {
         const segResult = segmenter.segmentForVideo(video, now);
         const masks = segResult?.confidenceMasks;
         if (!masks || masks.length === 0) {
-          segResult?.close?.();
+          segResult.close?.();
           if (hasCachedFg) targetCtx.drawImage(fgCanvas, 0, 0);
           return;
         }
@@ -345,7 +351,7 @@ export function App() {
           pixels[idx + 3] = alpha;
         }
         maskCtx.putImageData(maskImageDataRef.current, 0, 0);
-        segResult.close();
+        segResult.close?.();
 
         if (fgCanvas.width !== cw || fgCanvas.height !== ch) {
           fgCanvas.width = cw;
@@ -383,6 +389,9 @@ export function App() {
       const hasBg = effects.hasBackgroundEffects();
 
       if (!demoRef.current && video && video.readyState >= 2) {
+        if (video.currentTime < lastVideoTime) {
+          hasCachedFg = false;
+        }
         if (recorderRef.current?.isRecording) {
           drawCoverVideo(ctx, video, cw, ch, mirrorRef.current);
         } else {
