@@ -1,0 +1,513 @@
+/**
+ * Engine efek visual halus (60fps) yang disesuaikan semirip mungkin dengan
+ * efek Reactions iPhone pada video referensi (Hujan, Hati 3D, Laser Pesta).
+ */
+
+const EFFECT_DURATION = {
+  rain: 4.8,
+  hearts: 4.4,
+  lasers: 4.8,
+  thumbsup: 3.5,
+  balloons: 4.6,
+  confetti: 4.2,
+};
+
+function rand(min, max) {
+  return min + Math.random() * (max - min);
+}
+
+function clamp(v, min, max) {
+  return Math.max(min, Math.min(max, v));
+}
+
+function easeOutBack(t) {
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(t - 1, 3) + c1 * Math.pow(t - 1, 2);
+}
+
+function easeOutCubic(t) {
+  return 1 - Math.pow(1 - t, 3);
+}
+
+function envelope(elapsed, duration, fadeIn = 0.35, fadeOut = 0.85) {
+  if (elapsed < 0 || elapsed > duration) return 0;
+  if (elapsed < fadeIn) return easeOutCubic(elapsed / fadeIn);
+  if (elapsed > duration - fadeOut) return Math.max(0, (duration - elapsed) / fadeOut);
+  return 1;
+}
+
+export class EffectsEngine {
+  constructor() {
+    this.active = [];
+    this.cloudSprite = this.#buildCloudSprite();
+  }
+
+  hasBackgroundEffects() {
+    return this.active.some((fx) => fx.type === "lasers");
+  }
+
+  #buildCloudSprite() {
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = 720;
+    c.height = 260;
+    const g = c.getContext("2d");
+
+    // Awan putih-abu tebal di bagian atas seperti di video
+    const puffs = [
+      [140, 145, 92, 0.85],
+      [235, 118, 112, 0.94],
+      [360, 96, 128, 0.98],
+      [485, 116, 112, 0.94],
+      [580, 146, 88, 0.85],
+      [295, 152, 98, 0.88],
+      [430, 150, 98, 0.88],
+    ];
+
+    for (const [x, y, r, opacity] of puffs) {
+      const grad = g.createRadialGradient(x, y - r * 0.25, r * 0.08, x, y, r);
+      grad.addColorStop(0, `rgba(246, 248, 252, ${opacity})`);
+      grad.addColorStop(0.58, `rgba(210, 216, 226, ${opacity * 0.92})`);
+      grad.addColorStop(1, "rgba(150, 160, 175, 0)");
+      g.fillStyle = grad;
+      g.beginPath();
+      g.arc(x, y, r, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    const under = g.createLinearGradient(0, 140, 0, 245);
+    under.addColorStop(0, "rgba(130, 140, 158, 0)");
+    under.addColorStop(0.5, "rgba(105, 115, 132, 0.35)");
+    under.addColorStop(1, "rgba(105, 115, 132, 0)");
+    g.globalCompositeOperation = "source-atop";
+    g.fillStyle = under;
+    g.fillRect(0, 130, 720, 125);
+
+    return c;
+  }
+
+  trigger(type, origin = { x: 0.5, y: 0.5 }, { fromGesture = false } = {}) {
+    const duration = EFFECT_DURATION[type] ?? 4.0;
+    const existing = this.active.find((fx) => fx.type === type);
+
+    // Jika dipicu gestur baru, pudarkan efek gestur lain agar transisi cepat seperti di video
+    if (fromGesture) {
+      for (const fx of this.active) {
+        if (fx.type !== type && fx.fromGesture) {
+          fx.duration = Math.min(fx.duration, fx.elapsed + 0.35);
+        }
+      }
+    }
+
+    if (existing) {
+      existing.duration = Math.max(existing.duration, existing.elapsed + duration * 0.72);
+      existing.origin = origin;
+      existing.fromGesture = existing.fromGesture || fromGesture;
+      return;
+    }
+
+    this.active.push({
+      type,
+      origin,
+      fromGesture,
+      elapsed: 0,
+      duration,
+      particles: this.#createParticles(type, origin),
+    });
+  }
+
+  keepAlive(type) {
+    const fx = this.active.find((item) => item.type === type);
+    if (fx) {
+      fx.duration = Math.max(fx.duration, fx.elapsed + 1.1);
+    }
+  }
+
+  release(type, fadeSec = 0.55) {
+    const fx = this.active.find((item) => item.type === type && item.fromGesture);
+    if (fx) {
+      fx.duration = Math.min(fx.duration, fx.elapsed + fadeSec);
+    }
+  }
+
+  #createParticles(type, origin) {
+    if (type === "rain") {
+      // Tirai hujan rapat vertikal dari bawah awan seperti di video
+      return Array.from({ length: 240 }, (_, i) => {
+        const layer = i % 3;
+        return {
+          x: rand(0.1, 0.9),
+          y: rand(0.08, 1.05),
+          len: layer === 2 ? rand(48, 86) : layer === 1 ? rand(32, 56) : rand(20, 38),
+          speed: layer === 2 ? rand(1.7, 2.3) : rand(1.15, 1.65),
+          alpha: layer === 2 ? rand(0.45, 0.75) : rand(0.22, 0.44),
+          width: layer === 2 ? 1.8 : 1.15,
+        };
+      });
+    }
+
+    if (type === "hearts") {
+      // Hati merah 3D berukuran besar yang menyembul dari tengah tangan
+      const ox = clamp(origin?.x ?? 0.5, 0.25, 0.75);
+      const oy = clamp(origin?.y ?? 0.64, 0.35, 0.82);
+      return Array.from({ length: 18 }, (_, i) => ({
+        x: ox + rand(-0.08, 0.08),
+        y: oy + rand(-0.03, 0.05),
+        delay: i * 0.11,
+        size: rand(34, 62),
+        vx: rand(-0.045, 0.045),
+        vy: rand(0.15, 0.27),
+        swayAmp: rand(0.012, 0.03),
+        swayFreq: rand(1.8, 3.2),
+        tiltFreq: rand(1.6, 2.8),
+        phase: rand(0, Math.PI * 2),
+        hue: rand(348, 358),
+      }));
+    }
+
+    if (type === "lasers") {
+      // 5 berkas kipas laser simetris-menyapu seperti di video iPhone (pink -> oranye -> hijau)
+      return Array.from({ length: 5 }, (_, i) => ({
+        baseAngle: -Math.PI * 0.84 + (i / 4) * (Math.PI * 0.68),
+        sweepSpeed: rand(0.7, 1.15) * (i % 2 === 0 ? 1 : -1),
+        sweepAmp: rand(0.08, 0.16),
+        width: rand(0.055, 0.085),
+        phase: rand(0, Math.PI * 2),
+      }));
+    }
+
+    if (type === "thumbsup") {
+      return Array.from({ length: 16 }, (_, i) => ({
+        x: rand(0.2, 0.8),
+        y: rand(0.58, 0.92),
+        delay: i * 0.06,
+        size: rand(26, 44),
+        vy: rand(0.22, 0.38),
+        phase: rand(0, Math.PI * 2),
+      }));
+    }
+
+    if (type === "balloons") {
+      const palette = ["#ff453a", "#ffd60a", "#30d158", "#0a84ff", "#ff375f", "#bf5af2"];
+      return Array.from({ length: 18 }, (_, i) => ({
+        x: rand(0.08, 0.92),
+        y: rand(0.96, 1.32),
+        delay: i * 0.05,
+        r: rand(22, 36),
+        vy: rand(0.22, 0.36),
+        sway: rand(0.012, 0.032),
+        phase: rand(0, Math.PI * 2),
+        color: palette[i % palette.length],
+      }));
+    }
+
+    if (type === "confetti") {
+      const palette = ["#ff3b30", "#ffcc00", "#34c759", "#00c7be", "#007aff", "#ff2d55"];
+      return Array.from({ length: 90 }, () => ({
+        x: rand(0.04, 0.96),
+        y: rand(-0.28, 0.08),
+        vx: rand(-0.07, 0.07),
+        vy: rand(0.24, 0.52),
+        w: rand(7, 13),
+        h: rand(10, 18),
+        rot: rand(0, Math.PI * 2),
+        rotSpeed: rand(-5.5, 5.5),
+        flipSpeed: rand(4, 8.5),
+        color: palette[Math.floor(Math.random() * palette.length)],
+      }));
+    }
+
+    return [];
+  }
+
+  advance(dt) {
+    for (let i = this.active.length - 1; i >= 0; i--) {
+      const fx = this.active[i];
+      fx.elapsed += dt;
+      if (fx.elapsed >= fx.duration) {
+        this.active.splice(i, 1);
+      }
+    }
+  }
+
+  drawBackground(ctx, w, h) {
+    for (const fx of this.active) {
+      if (fx.type !== "lasers") continue;
+      const alpha = envelope(fx.elapsed, fx.duration);
+      ctx.save();
+      this.#drawLasers(ctx, w, h, fx, alpha);
+      ctx.restore();
+    }
+  }
+
+  drawForeground(ctx, w, h, dt) {
+    for (const fx of this.active) {
+      const alpha = envelope(fx.elapsed, fx.duration);
+      ctx.save();
+      switch (fx.type) {
+        case "rain":
+          this.#drawRain(ctx, w, h, dt, fx, alpha);
+          break;
+        case "hearts":
+          this.#drawHearts(ctx, w, h, dt, fx, alpha);
+          break;
+        case "thumbsup":
+          this.#drawThumbsUp(ctx, w, h, dt, fx, alpha);
+          break;
+        case "balloons":
+          this.#drawBalloons(ctx, w, h, dt, fx, alpha);
+          break;
+        case "confetti":
+          this.#drawConfetti(ctx, w, h, dt, fx, alpha);
+          break;
+      }
+      ctx.restore();
+    }
+  }
+
+  #drawRain(ctx, w, h, dt, fx, alpha) {
+    ctx.fillStyle = `rgba(24, 30, 42, ${0.14 * alpha})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Tirai hujan lurus vertikal dari bawah awan
+    ctx.strokeStyle = "rgba(232, 240, 250, 0.82)";
+    ctx.lineCap = "round";
+
+    for (const p of fx.particles) {
+      p.y += p.speed * dt;
+      if (p.y > 1.06) {
+        p.y = rand(0.06, 0.14);
+        p.x = rand(0.1, 0.9);
+      }
+
+      const px = p.x * w;
+      const py = p.y * h;
+      ctx.lineWidth = p.width;
+      ctx.globalAlpha = p.alpha * alpha;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(px - 1.5, py + p.len);
+      ctx.stroke();
+    }
+
+    if (this.cloudSprite) {
+      const slide = easeOutCubic(clamp(fx.elapsed / 0.5, 0, 1));
+      const cloudW = Math.min(w * 0.96, Math.max(w * 0.78, 420));
+      const cloudH = cloudW * (260 / 720);
+      const cx = (w - cloudW) * 0.5;
+      const cy = -cloudH * 0.22 + (slide - 1) * 45;
+      ctx.globalAlpha = alpha;
+      ctx.drawImage(this.cloudSprite, cx, cy, cloudW, cloudH);
+    }
+  }
+
+  #drawHearts(ctx, w, h, dt, fx, alpha) {
+    for (const p of fx.particles) {
+      const localT = fx.elapsed - p.delay;
+      if (localT <= 0) continue;
+
+      p.y -= p.vy * dt;
+      p.x += p.vx * dt;
+
+      const pop = easeOutBack(clamp(localT / 0.42, 0, 1));
+      const grow = 0.85 + clamp(localT / 1.8, 0, 0.35);
+      const swayX = Math.sin(localT * p.swayFreq + p.phase) * p.swayAmp;
+      const tilt3D = 0.82 + 0.18 * Math.cos(localT * p.tiltFreq + p.phase);
+
+      const x = (p.x + swayX) * w;
+      const y = p.y * h;
+      const fade = p.y < 0.18 ? Math.max(0, p.y / 0.18) : 1;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(pop * grow * tilt3D, pop * grow);
+      ctx.globalAlpha = alpha * fade;
+      const s = p.size;
+
+      ctx.beginPath();
+      ctx.moveTo(0, s * 0.36);
+      ctx.bezierCurveTo(-s * 0.58, -s * 0.05, -s * 0.66, -s * 0.68, 0, -s * 0.3);
+      ctx.bezierCurveTo(s * 0.66, -s * 0.68, s * 0.58, -s * 0.05, 0, s * 0.36);
+      ctx.closePath();
+
+      const grad = ctx.createRadialGradient(-s * 0.18, -s * 0.24, s * 0.06, 0, 0, s * 0.72);
+      grad.addColorStop(0, "#ff99a8");
+      grad.addColorStop(0.35, `hsl(${p.hue}, 92%, 56%)`);
+      grad.addColorStop(1, `hsl(${p.hue}, 88%, 36%)`);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
+      ctx.beginPath();
+      ctx.ellipse(-s * 0.21, -s * 0.22, s * 0.13, s * 0.075, -0.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  #drawLasers(ctx, w, h, fx, alpha) {
+    // Redupkan latar belakang seperti di video TikTok
+    ctx.fillStyle = `rgba(12, 8, 14, ${0.58 * alpha})`;
+    ctx.fillRect(0, 0, w, h);
+
+    // Pergeseran warna serentak persis seperti di video: Pink (328) -> Oranye (26) -> Hijau (108)
+    const phase = clamp(fx.elapsed / fx.duration, 0, 1);
+    let mainHue;
+    if (phase < 0.35) {
+      mainHue = 328 + (phase / 0.35) * 58; // Pink ke Oranye (328 -> 386/26)
+    } else if (phase < 0.7) {
+      mainHue = 26 + ((phase - 0.35) / 0.35) * 82; // Oranye ke Hijau (26 -> 108)
+    } else {
+      mainHue = 108 + ((phase - 0.7) / 0.3) * 40;
+    }
+    mainHue = mainHue % 360;
+
+    const originX = w * 0.5;
+    const originY = h * 0.7;
+    const reach = Math.hypot(w, h) * 1.15;
+
+    ctx.globalCompositeOperation = "lighter";
+
+    // Orb pusat cahaya terang di belakang dada/leher
+    const coreRadius = Math.min(w, h) * 0.22;
+    const coreGrad = ctx.createRadialGradient(originX, originY, 4, originX, originY, coreRadius);
+    coreGrad.addColorStop(0, `rgba(255, 252, 255, ${0.92 * alpha})`);
+    coreGrad.addColorStop(0.28, `hsla(${mainHue}, 100%, 72%, ${0.65 * alpha})`);
+    coreGrad.addColorStop(0.6, `hsla(${(mainHue + 24) % 360}, 95%, 55%, ${0.24 * alpha})`);
+    coreGrad.addColorStop(1, "rgba(255, 110, 196, 0)");
+    ctx.fillStyle = coreGrad;
+    ctx.beginPath();
+    ctx.arc(originX, originY, coreRadius, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Berkas kipas laser dengan tepi garis terang tajam + isi volumetrik lembut (persis 00:25-00:28)
+    for (const beam of fx.particles) {
+      const angle = beam.baseAngle + Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * beam.sweepAmp;
+      const beamHue = (mainHue + (beam.phase * 6) % 14) % 360;
+
+      const spread = beam.width;
+      const x1 = originX + Math.cos(angle - spread) * reach;
+      const y1 = originY + Math.sin(angle - spread) * reach;
+      const x2 = originX + Math.cos(angle + spread) * reach;
+      const y2 = originY + Math.sin(angle + spread) * reach;
+
+      // Isi kipas cahaya lembut
+      const fanGrad = ctx.createLinearGradient(originX, originY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
+      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 76%, ${0.34 * alpha})`);
+      fanGrad.addColorStop(0.5, `hsla(${beamHue}, 95%, 60%, ${0.14 * alpha})`);
+      fanGrad.addColorStop(1, `hsla(${beamHue}, 95%, 52%, 0)`);
+
+      ctx.fillStyle = fanGrad;
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dua garis tepi laser (outer glow cepat tanpa shadowBlur + inti tajam)
+      ctx.beginPath();
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(x1, y1);
+      ctx.moveTo(originX, originY);
+      ctx.lineTo(x2, y2);
+
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 66%, ${0.24 * alpha})`;
+      ctx.lineWidth = 8;
+      ctx.stroke();
+
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 80%, ${0.72 * alpha})`;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+    }
+  }
+
+  #drawThumbsUp(ctx, w, h, dt, fx, alpha) {
+    for (const p of fx.particles) {
+      const localT = fx.elapsed - p.delay;
+      if (localT <= 0) continue;
+
+      p.y -= p.vy * dt;
+      const pop = easeOutBack(clamp(localT / 0.35, 0, 1));
+      const x = (p.x + Math.sin(localT * 3 + p.phase) * 0.02) * w;
+      const y = p.y * h;
+      const fade = p.y < 0.15 ? Math.max(0, p.y / 0.15) : 1;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.scale(pop, pop);
+      ctx.globalAlpha = alpha * fade;
+
+      const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, p.size * 0.75);
+      grad.addColorStop(0, "rgba(255, 214, 10, 0.38)");
+      grad.addColorStop(1, "rgba(10, 132, 255, 0.14)");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, 0, p.size * 0.75, 0, Math.PI * 2);
+      ctx.fill();
+
+      const s = p.size * 0.42;
+      ctx.fillStyle = "#ffd60a";
+      ctx.beginPath();
+      ctx.roundRect(-s * 0.55, -s * 0.1, s * 0.35, s * 0.68, 4);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-s * 0.18, -s * 0.15, s * 0.75, s * 0.72, 6);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.roundRect(-s * 0.12, -s * 0.7, s * 0.3, s * 0.62, 6);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  #drawBalloons(ctx, w, h, dt, fx, alpha) {
+    for (const b of fx.particles) {
+      const localT = fx.elapsed - b.delay;
+      if (localT <= 0) continue;
+
+      b.y -= b.vy * dt;
+      const x = (b.x + Math.sin(localT * 2 + b.phase) * b.sway) * w;
+      const y = b.y * h;
+
+      ctx.save();
+      ctx.globalAlpha = alpha;
+
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.moveTo(x, y + b.r * 1.15);
+      ctx.quadraticCurveTo(x + 8, y + b.r * 1.65, x - 4, y + b.r * 2.2);
+      ctx.stroke();
+
+      const grad = ctx.createRadialGradient(x - b.r * 0.3, y - b.r * 0.3, b.r * 0.1, x, y, b.r * 1.2);
+      grad.addColorStop(0, "#ffffff");
+      grad.addColorStop(0.25, b.color);
+      grad.addColorStop(1, "#111111");
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.ellipse(x, y, b.r * 0.88, b.r * 1.1, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+  }
+
+  #drawConfetti(ctx, w, h, dt, fx, alpha) {
+    for (const c of fx.particles) {
+      c.y += c.vy * dt;
+      c.x += c.vx * dt;
+      c.rot += c.rotSpeed * dt;
+      const scaleY = Math.cos(fx.elapsed * c.flipSpeed + c.rot);
+
+      ctx.save();
+      ctx.translate(c.x * w, c.y * h);
+      ctx.rotate(c.rot);
+      ctx.scale(1, scaleY);
+      ctx.globalAlpha = alpha;
+      ctx.fillStyle = c.color;
+      ctx.fillRect(-c.w * 0.5, -c.h * 0.5, c.w, c.h);
+      ctx.restore();
+    }
+  }
+}
