@@ -1,6 +1,6 @@
 /**
- * Engine efek visual halus (60fps) yang disesuaikan semirip mungkin dengan
- * efek Reactions iPhone pada video referensi (Hujan, Hati 3D, Laser Pesta).
+ * Engine efek visual halus (60fps) yang disesuaikan dengan animasi Reactions iPhone.
+ * Menggunakan sprite offscreen untuk awan & hati 3D agar animasi ringan dan mulus.
  */
 
 const EFFECT_DURATION = {
@@ -30,10 +30,13 @@ function easeOutCubic(t) {
   return 1 - Math.pow(1 - t, 3);
 }
 
-function envelope(elapsed, duration, fadeIn = 0.35, fadeOut = 0.85) {
+function envelope(elapsed, duration, fadeIn = 0.42, fadeOut = 0.9) {
   if (elapsed < 0 || elapsed > duration) return 0;
   if (elapsed < fadeIn) return easeOutCubic(elapsed / fadeIn);
-  if (elapsed > duration - fadeOut) return Math.max(0, (duration - elapsed) / fadeOut);
+  if (elapsed > duration - fadeOut) {
+    const t = clamp((duration - elapsed) / fadeOut, 0, 1);
+    return t * t * (3 - 2 * t);
+  }
   return 1;
 }
 
@@ -41,6 +44,7 @@ export class EffectsEngine {
   constructor() {
     this.active = [];
     this.cloudSprite = this.#buildCloudSprite();
+    this.heartSprite = this.#buildHeartSprite();
   }
 
   hasBackgroundEffects() {
@@ -54,7 +58,6 @@ export class EffectsEngine {
     c.height = 260;
     const g = c.getContext("2d");
 
-    // Awan putih-abu tebal di bagian atas seperti di video
     const puffs = [
       [140, 145, 92, 0.85],
       [235, 118, 112, 0.94],
@@ -87,11 +90,46 @@ export class EffectsEngine {
     return c;
   }
 
+  #buildHeartSprite() {
+    if (typeof document === "undefined") return null;
+    const c = document.createElement("canvas");
+    c.width = 160;
+    c.height = 160;
+    const g = c.getContext("2d");
+
+    g.translate(80, 84);
+    const s = 92;
+
+    g.shadowColor = "rgba(120, 8, 28, 0.35)";
+    g.shadowBlur = 14;
+    g.shadowOffsetY = 6;
+
+    g.beginPath();
+    g.moveTo(0, s * 0.36);
+    g.bezierCurveTo(-s * 0.58, -s * 0.05, -s * 0.66, -s * 0.68, 0, -s * 0.3);
+    g.bezierCurveTo(s * 0.66, -s * 0.68, s * 0.58, -s * 0.05, 0, s * 0.36);
+    g.closePath();
+
+    const grad = g.createRadialGradient(-s * 0.18, -s * 0.24, s * 0.06, 0, 0, s * 0.72);
+    grad.addColorStop(0, "#ffa6b4");
+    grad.addColorStop(0.32, "#ff3b52");
+    grad.addColorStop(1, "#b80d28");
+    g.fillStyle = grad;
+    g.fill();
+
+    g.shadowColor = "transparent";
+    g.fillStyle = "rgba(255, 255, 255, 0.45)";
+    g.beginPath();
+    g.ellipse(-s * 0.21, -s * 0.22, s * 0.13, s * 0.075, -0.5, 0, Math.PI * 2);
+    g.fill();
+
+    return c;
+  }
+
   trigger(type, origin = { x: 0.5, y: 0.5 }, { fromGesture = false } = {}) {
     const duration = EFFECT_DURATION[type] ?? 4.0;
     const existing = this.active.find((fx) => fx.type === type);
 
-    // Jika dipicu gestur baru, pudarkan efek gestur lain agar transisi cepat seperti di video
     if (fromGesture) {
       for (const fx of this.active) {
         if (fx.type !== type && fx.fromGesture) {
@@ -133,14 +171,13 @@ export class EffectsEngine {
 
   #createParticles(type, origin) {
     if (type === "rain") {
-      // Tirai hujan rapat vertikal dari bawah awan seperti di video
       return Array.from({ length: 240 }, (_, i) => {
         const layer = i % 3;
         return {
           x: rand(0.1, 0.9),
           y: rand(0.08, 1.05),
           len: layer === 2 ? rand(48, 86) : layer === 1 ? rand(32, 56) : rand(20, 38),
-          speed: layer === 2 ? rand(1.7, 2.3) : rand(1.15, 1.65),
+          speed: layer === 2 ? rand(1.65, 2.2) : rand(1.1, 1.6),
           alpha: layer === 2 ? rand(0.45, 0.75) : rand(0.22, 0.44),
           width: layer === 2 ? 1.8 : 1.15,
         };
@@ -148,30 +185,27 @@ export class EffectsEngine {
     }
 
     if (type === "hearts") {
-      // Hati merah 3D berukuran besar & mengumpul di area wajah seperti di 00:08-00:10
       const ox = clamp(origin?.x ?? 0.5, 0.25, 0.75);
       const oy = clamp(origin?.y ?? 0.64, 0.35, 0.82);
       return Array.from({ length: 16 }, (_, i) => ({
         x: ox + rand(-0.09, 0.09),
         y: oy + rand(-0.03, 0.05),
-        delay: i * 0.11,
-        size: rand(42, 74),
-        vx: rand(-0.035, 0.035),
-        vy: rand(0.14, 0.24),
+        delay: i * 0.1,
+        size: rand(56, 98),
+        vx: rand(-0.03, 0.03),
+        vy: rand(0.13, 0.22),
         swayAmp: rand(0.01, 0.025),
-        swayFreq: rand(1.8, 3.0),
-        tiltFreq: rand(1.5, 2.5),
+        swayFreq: rand(1.7, 2.8),
+        tiltFreq: rand(1.4, 2.4),
         phase: rand(0, Math.PI * 2),
-        hue: rand(348, 358),
       }));
     }
 
     if (type === "lasers") {
-      // 6 berkas kipas laser lebar mencakup hampir 180 derajat di belakang kepala & bahu (00:13-00:15)
       return Array.from({ length: 6 }, (_, i) => ({
         baseAngle: -Math.PI * 0.96 + (i / 5) * (Math.PI * 0.92),
-        sweepSpeed: rand(0.75, 1.25) * (i % 2 === 0 ? 1 : -1),
-        sweepAmp: rand(0.1, 0.2),
+        sweepSpeed: rand(0.65, 1.1) * (i % 2 === 0 ? 1 : -1),
+        sweepAmp: rand(0.1, 0.19),
         width: rand(0.12, 0.19),
         phase: rand(0, Math.PI * 2),
       }));
@@ -183,7 +217,7 @@ export class EffectsEngine {
         y: rand(0.58, 0.92),
         delay: i * 0.06,
         size: rand(26, 44),
-        vy: rand(0.22, 0.38),
+        vy: rand(0.2, 0.34),
         phase: rand(0, Math.PI * 2),
       }));
     }
@@ -195,8 +229,8 @@ export class EffectsEngine {
         y: rand(0.96, 1.32),
         delay: i * 0.05,
         r: rand(22, 36),
-        vy: rand(0.22, 0.36),
-        sway: rand(0.012, 0.032),
+        vy: rand(0.2, 0.34),
+        sway: rand(0.012, 0.03),
         phase: rand(0, Math.PI * 2),
         color: palette[i % palette.length],
       }));
@@ -207,13 +241,13 @@ export class EffectsEngine {
       return Array.from({ length: 90 }, () => ({
         x: rand(0.04, 0.96),
         y: rand(-0.28, 0.08),
-        vx: rand(-0.07, 0.07),
-        vy: rand(0.24, 0.52),
+        vx: rand(-0.06, 0.06),
+        vy: rand(0.22, 0.48),
         w: rand(7, 13),
         h: rand(10, 18),
         rot: rand(0, Math.PI * 2),
-        rotSpeed: rand(-5.5, 5.5),
-        flipSpeed: rand(4, 8.5),
+        rotSpeed: rand(-5, 5),
+        flipSpeed: rand(4, 8),
         color: palette[Math.floor(Math.random() * palette.length)],
       }));
     }
@@ -270,7 +304,6 @@ export class EffectsEngine {
     ctx.fillStyle = `rgba(24, 30, 42, ${0.14 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
-    // Tirai hujan lurus vertikal dari bawah awan
     ctx.strokeStyle = "rgba(232, 240, 250, 0.82)";
     ctx.lineCap = "round";
 
@@ -281,10 +314,14 @@ export class EffectsEngine {
         p.x = rand(0.1, 0.9);
       }
 
+      // Fade halus saat tetesan keluar dari bawah awan dan sebelum hilang di bawah
+      const topFade = clamp((p.y - 0.06) / 0.12, 0, 1);
+      const bottomFade = p.y > 0.88 ? clamp((1.06 - p.y) / 0.18, 0, 1) : 1;
+
       const px = p.x * w;
       const py = p.y * h;
       ctx.lineWidth = p.width;
-      ctx.globalAlpha = p.alpha * alpha;
+      ctx.globalAlpha = p.alpha * alpha * topFade * bottomFade;
       ctx.beginPath();
       ctx.moveTo(px, py);
       ctx.lineTo(px - 1.5, py + p.len);
@@ -292,17 +329,20 @@ export class EffectsEngine {
     }
 
     if (this.cloudSprite) {
-      const slide = easeOutCubic(clamp(fx.elapsed / 0.5, 0, 1));
+      const slide = easeOutCubic(clamp(fx.elapsed / 0.55, 0, 1));
+      const bob = Math.sin(fx.elapsed * 1.15) * 3;
       const cloudW = Math.min(w * 0.92, Math.max(w * 0.62, 380));
       const cloudH = cloudW * (260 / 720);
       const cx = (w - cloudW) * 0.5;
-      const cy = -cloudH * 0.16 + (slide - 1) * 45;
+      const cy = -cloudH * 0.16 + (slide - 1) * 45 + bob;
       ctx.globalAlpha = alpha;
       ctx.drawImage(this.cloudSprite, cx, cy, cloudW, cloudH);
     }
   }
 
   #drawHearts(ctx, w, h, dt, fx, alpha) {
+    if (!this.heartSprite) return;
+
     for (const p of fx.particles) {
       const localT = fx.elapsed - p.delay;
       if (localT <= 0) continue;
@@ -310,54 +350,34 @@ export class EffectsEngine {
       p.y -= p.vy * dt;
       p.x += p.vx * dt;
 
-      const pop = easeOutBack(clamp(localT / 0.42, 0, 1));
-      const grow = 0.85 + clamp(localT / 1.8, 0, 0.35);
+      const appear = clamp(localT / 0.25, 0, 1);
+      const pop = easeOutBack(clamp(localT / 0.45, 0, 1));
+      const grow = 0.82 + clamp(localT / 1.9, 0, 0.35);
       const swayX = Math.sin(localT * p.swayFreq + p.phase) * p.swayAmp;
-      const tilt3D = 0.82 + 0.18 * Math.cos(localT * p.tiltFreq + p.phase);
+      const tilt3D = 0.84 + 0.16 * Math.cos(localT * p.tiltFreq + p.phase);
 
       const x = (p.x + swayX) * w;
       const y = p.y * h;
-      const fade = p.y < 0.18 ? Math.max(0, p.y / 0.18) : 1;
+      const topFade = p.y < 0.2 ? clamp(p.y / 0.2, 0, 1) : 1;
 
-      ctx.save();
-      ctx.translate(x, y);
-      ctx.scale(pop * grow * tilt3D, pop * grow);
-      ctx.globalAlpha = alpha * fade;
-      const s = p.size;
+      const drawW = p.size * pop * grow * tilt3D;
+      const drawH = p.size * pop * grow;
 
-      ctx.beginPath();
-      ctx.moveTo(0, s * 0.36);
-      ctx.bezierCurveTo(-s * 0.58, -s * 0.05, -s * 0.66, -s * 0.68, 0, -s * 0.3);
-      ctx.bezierCurveTo(s * 0.66, -s * 0.68, s * 0.58, -s * 0.05, 0, s * 0.36);
-      ctx.closePath();
-
-      const grad = ctx.createRadialGradient(-s * 0.18, -s * 0.24, s * 0.06, 0, 0, s * 0.72);
-      grad.addColorStop(0, "#ff99a8");
-      grad.addColorStop(0.35, `hsl(${p.hue}, 92%, 56%)`);
-      grad.addColorStop(1, `hsl(${p.hue}, 88%, 36%)`);
-      ctx.fillStyle = grad;
-      ctx.fill();
-
-      ctx.fillStyle = "rgba(255, 255, 255, 0.42)";
-      ctx.beginPath();
-      ctx.ellipse(-s * 0.21, -s * 0.22, s * 0.13, s * 0.075, -0.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      ctx.globalAlpha = alpha * appear * topFade;
+      ctx.drawImage(this.heartSprite, x - drawW * 0.5, y - drawH * 0.5, drawW, drawH);
     }
   }
 
   #drawLasers(ctx, w, h, fx, alpha) {
-    // Redupkan latar belakang seperti di video TikTok
-    ctx.fillStyle = `rgba(12, 8, 14, ${0.58 * alpha})`;
+    ctx.fillStyle = `rgba(10, 8, 14, ${0.58 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
-    // Pergeseran warna serentak persis seperti di video: Pink (328) -> Oranye (26) -> Hijau (108)
     const phase = clamp(fx.elapsed / fx.duration, 0, 1);
     let mainHue;
     if (phase < 0.35) {
-      mainHue = 328 + (phase / 0.35) * 58; // Pink ke Oranye (328 -> 386/26)
+      mainHue = 328 + (phase / 0.35) * 58;
     } else if (phase < 0.7) {
-      mainHue = 26 + ((phase - 0.35) / 0.35) * 82; // Oranye ke Hijau (26 -> 108)
+      mainHue = 26 + ((phase - 0.35) / 0.35) * 82;
     } else {
       mainHue = 108 + ((phase - 0.7) / 0.3) * 40;
     }
@@ -366,11 +386,11 @@ export class EffectsEngine {
     const originX = w * 0.5;
     const originY = h * 0.68;
     const reach = Math.hypot(w, h) * 1.15;
+    const pulse = 0.9 + 0.1 * Math.sin(fx.elapsed * 3.2);
 
     ctx.globalCompositeOperation = "lighter";
 
-    // Orb pusat cahaya terang di belakang dada/leher
-    const coreRadius = Math.min(w, h) * 0.24;
+    const coreRadius = Math.min(w, h) * 0.24 * pulse;
     const coreGrad = ctx.createRadialGradient(originX, originY, 4, originX, originY, coreRadius);
     coreGrad.addColorStop(0, `rgba(255, 252, 255, ${0.9 * alpha})`);
     coreGrad.addColorStop(0.28, `hsla(${mainHue}, 100%, 72%, ${0.6 * alpha})`);
@@ -381,9 +401,11 @@ export class EffectsEngine {
     ctx.arc(originX, originY, coreRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Berkas kipas laser volumetrik dengan tepi bercahaya lembut (persis 00:25-00:28)
     for (const beam of fx.particles) {
-      const angle = beam.baseAngle + Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * beam.sweepAmp;
+      const wave =
+        Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * 0.72 +
+        Math.sin(fx.elapsed * beam.sweepSpeed * 0.53 + beam.phase * 1.7) * 0.28;
+      const angle = beam.baseAngle + wave * beam.sweepAmp;
       const beamHue = (mainHue + (beam.phase * 6) % 14) % 360;
 
       const spread = beam.width;
@@ -392,9 +414,8 @@ export class EffectsEngine {
       const x2 = originX + Math.cos(angle + spread) * reach;
       const y2 = originY + Math.sin(angle + spread) * reach;
 
-      // Isi kipas cahaya lembut
       const fanGrad = ctx.createLinearGradient(originX, originY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
-      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 76%, ${0.38 * alpha})`);
+      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 76%, ${0.38 * alpha * pulse})`);
       fanGrad.addColorStop(0.5, `hsla(${beamHue}, 95%, 60%, ${0.16 * alpha})`);
       fanGrad.addColorStop(1, `hsla(${beamHue}, 95%, 52%, 0)`);
 
@@ -406,7 +427,6 @@ export class EffectsEngine {
       ctx.closePath();
       ctx.fill();
 
-      // Dua garis tepi laser bercahaya lembut (tanpa garis tipis kaku)
       ctx.beginPath();
       ctx.moveTo(originX, originY);
       ctx.lineTo(x1, y1);
@@ -417,7 +437,7 @@ export class EffectsEngine {
       ctx.lineWidth = 10;
       ctx.stroke();
 
-      ctx.strokeStyle = `hsla(${beamHue}, 100%, 82%, ${0.38 * alpha})`;
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 82%, ${0.36 * alpha})`;
       ctx.lineWidth = 3.5;
       ctx.stroke();
     }
@@ -429,15 +449,16 @@ export class EffectsEngine {
       if (localT <= 0) continue;
 
       p.y -= p.vy * dt;
-      const pop = easeOutBack(clamp(localT / 0.35, 0, 1));
+      const appear = clamp(localT / 0.25, 0, 1);
+      const pop = easeOutBack(clamp(localT / 0.38, 0, 1));
       const x = (p.x + Math.sin(localT * 3 + p.phase) * 0.02) * w;
       const y = p.y * h;
-      const fade = p.y < 0.15 ? Math.max(0, p.y / 0.15) : 1;
+      const fade = p.y < 0.16 ? clamp(p.y / 0.16, 0, 1) : 1;
 
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(pop, pop);
-      ctx.globalAlpha = alpha * fade;
+      ctx.globalAlpha = alpha * appear * fade;
 
       const grad = ctx.createRadialGradient(0, 0, 2, 0, 0, p.size * 0.75);
       grad.addColorStop(0, "rgba(255, 214, 10, 0.38)");
@@ -468,11 +489,12 @@ export class EffectsEngine {
       if (localT <= 0) continue;
 
       b.y -= b.vy * dt;
+      const appear = clamp(localT / 0.3, 0, 1);
       const x = (b.x + Math.sin(localT * 2 + b.phase) * b.sway) * w;
       const y = b.y * h;
 
       ctx.save();
-      ctx.globalAlpha = alpha;
+      ctx.globalAlpha = alpha * appear;
 
       ctx.strokeStyle = "rgba(255, 255, 255, 0.55)";
       ctx.lineWidth = 1.4;
