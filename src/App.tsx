@@ -99,7 +99,7 @@ export function App() {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const effectsRef = useRef<EffectsEngine | null>(null);
-  const stabilizerRef = useRef(new GestureStabilizer({ holdMs: 260, cooldownMs: 450 }));
+  const stabilizerRef = useRef(new GestureStabilizer({ holdMs: 180, cooldownMs: 450 }));
   const recorderRef = useRef<CanvasRecorder | null>(null);
 
   const handLandmarkerRef = useRef<HandLandmarkerLike | null>(null);
@@ -199,18 +199,18 @@ export function App() {
         baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "GPU" },
         runningMode: "VIDEO",
         numHands: 2,
-        minHandDetectionConfidence: 0.55,
-        minHandPresenceConfidence: 0.55,
-        minTrackingConfidence: 0.5,
+        minHandDetectionConfidence: 0.45,
+        minHandPresenceConfidence: 0.45,
+        minTrackingConfidence: 0.45,
       });
     } catch {
       handLandmarkerRef.current = await vision.HandLandmarker.createFromOptions(fileset, {
         baseOptions: { modelAssetPath: HAND_MODEL_URL, delegate: "CPU" },
         runningMode: "VIDEO",
         numHands: 2,
-        minHandDetectionConfidence: 0.55,
-        minHandPresenceConfidence: 0.55,
-        minTrackingConfidence: 0.5,
+        minHandDetectionConfidence: 0.45,
+        minHandPresenceConfidence: 0.45,
+        minTrackingConfidence: 0.45,
       });
     }
 
@@ -437,14 +437,15 @@ export function App() {
           }
         }
 
-        const detectIntervalMs = cw < 768 ? 110 : 90;
+        const detectIntervalMs = cw < 768 ? 80 : 90;
         if (handLandmarkerRef.current && video.currentTime !== lastVideoTime && now - lastDetectAt >= detectIntervalMs) {
           lastVideoTime = video.currentTime;
           lastDetectAt = now;
           try {
             const result = handLandmarkerRef.current.detectForVideo(video, now);
             latestHands = result.landmarks || [];
-            const { gesture, origin } = classifyHands(latestHands);
+            const videoAspect = video.videoWidth && video.videoHeight ? video.videoWidth / video.videoHeight : 1;
+            const { gesture, origin } = classifyHands(latestHands, videoAspect);
 
             if (gesture) {
               lastGestureSeenAt = now;
