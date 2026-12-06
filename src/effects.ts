@@ -295,7 +295,7 @@ export class EffectsEngine {
 
   private createHeartParticles(origin: NormalizedPoint): HeartParticle[] {
     const ox = clamp(origin?.x ?? 0.5, 0.25, 0.75);
-    const oy = clamp(origin?.y ?? 0.58, 0.32, 0.68);
+    const oy = clamp(origin?.y ?? 0.54, 0.3, 0.66);
     return Array.from({ length: 16 }, (_, i) => ({
       x: ox + rand(-0.09, 0.09),
       y: oy + rand(-0.03, 0.05),
@@ -334,7 +334,7 @@ export class EffectsEngine {
   private createThumbsUpParticles(): ThumbsUpParticle[] {
     return Array.from({ length: 16 }, (_, i) => ({
       x: rand(0.18, 0.82),
-      y: rand(0.5, 0.76),
+      y: rand(0.46, 0.72),
       delay: i * 0.06,
       size: rand(28, 46),
       vy: rand(0.2, 0.34),
@@ -345,8 +345,8 @@ export class EffectsEngine {
   private createBalloonParticles(): BalloonParticle[] {
     const palette = ["#ff453a", "#ffd60a", "#30d158", "#0a84ff", "#ff375f", "#bf5af2"];
     return Array.from({ length: 18 }, (_, i) => ({
-      x: rand(0.08, 0.92),
-      y: rand(0.74, 0.98),
+      x: rand(0.12, 0.88),
+      y: rand(0.62, 0.82),
       delay: i * 0.05,
       r: rand(22, 36),
       vy: rand(0.22, 0.36),
@@ -376,8 +376,8 @@ export class EffectsEngine {
     // 12 ledakan besar bertahap dengan roket peluncur & cincin ganda di seluruh latar belakang
     const hues = [42, 342, 192, 130, 18, 285, 54, 325, 165, 10, 48, 305];
     return Array.from({ length: 12 }, (_, i) => ({
-      cx: rand(0.1, 0.9),
-      cy: rand(0.12, 0.48),
+      cx: rand(0.18, 0.82),
+      cy: rand(0.16, 0.46),
       delay: i < 9 ? i * 0.3 : 2.7 + (i - 9) * 0.14,
       hue: hues[i % hues.length],
       sparks: Array.from({ length: 84 }, (__, j) => {
@@ -486,7 +486,7 @@ export class EffectsEngine {
       const cloudW = isPortrait ? w * 0.94 : Math.min(w * 0.85, Math.max(w * 0.58, 380));
       const cloudH = cloudW * (260 / 720);
       const cx = (w - cloudW) * 0.5;
-      const topPad = isPortrait ? Math.max(12, h * 0.055) : 0;
+      const topPad = isPortrait ? Math.max(44, h * 0.075) : 0;
       const cy = topPad - cloudH * 0.14 + (slide - 1) * 45 + bob;
       ctx.globalAlpha = alpha;
       ctx.drawImage(this.cloudSprite, cx, cy, cloudW, cloudH);
