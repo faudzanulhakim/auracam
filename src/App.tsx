@@ -30,7 +30,34 @@ const EFFECT_LIST: { id: EffectType; label: string; gestureTitle: string; gestur
 
 type StatusKind = "idle" | "loading" | "ready" | "detected";
 
-function drawCoverVideo(
+function computeFitRect(
+  vw: number,
+  vh: number,
+  cw: number,
+  ch: number,
+  mode: "cover" | "contain",
+): { drawW: number; drawH: number; offsetX: number; offsetY: number } {
+  const videoRatio = (vw || 1280) / (vh || 720);
+  const canvasRatio = cw / ch;
+
+  let drawW = cw;
+  let drawH = ch;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  const fitByWidth = mode === "contain" ? canvasRatio < videoRatio : canvasRatio > videoRatio;
+  if (fitByWidth) {
+    drawH = cw / videoRatio;
+    offsetY = (ch - drawH) * 0.5;
+  } else {
+    drawW = ch * videoRatio;
+    offsetX = (cw - drawW) * 0.5;
+  }
+
+  return { drawW, drawH, offsetX, offsetY };
+}
+
+function drawFitVideo(
   ctx2d: CanvasRenderingContext2D,
   source: HTMLVideoElement | HTMLCanvasElement,
   cw: number,
@@ -39,21 +66,8 @@ function drawCoverVideo(
 ): void {
   const vw = source instanceof HTMLVideoElement ? source.videoWidth || 1280 : source.width || 1280;
   const vh = source instanceof HTMLVideoElement ? source.videoHeight || 720 : source.height || 720;
-  const videoRatio = vw / vh;
-  const canvasRatio = cw / ch;
-
-  let drawW = cw;
-  let drawH = ch;
-  let offsetX = 0;
-  let offsetY = 0;
-
-  if (canvasRatio > videoRatio) {
-    drawH = cw / videoRatio;
-    offsetY = (ch - drawH) * 0.5;
-  } else {
-    drawW = ch * videoRatio;
-    offsetX = (cw - drawW) * 0.5;
-  }
+  const mode = ch > cw ? "contain" : "cover";
+  const { drawW, drawH, offsetX, offsetY } = computeFitRect(vw, vh, cw, ch, mode);
 
   ctx2d.save();
   if (mirror) {
@@ -72,21 +86,8 @@ function mapVideoPointToCanvas(
   ch: number,
   mirror: boolean,
 ): NormalizedPoint {
-  const videoRatio = (vw || 1280) / (vh || 720);
-  const canvasRatio = cw / ch;
-
-  let drawW = cw;
-  let drawH = ch;
-  let offsetX = 0;
-  let offsetY = 0;
-
-  if (canvasRatio > videoRatio) {
-    drawH = cw / videoRatio;
-    offsetY = (ch - drawH) * 0.5;
-  } else {
-    drawW = ch * videoRatio;
-    offsetX = (cw - drawW) * 0.5;
-  }
+  const mode = ch > cw ? "contain" : "cover";
+  const { drawW, drawH, offsetX, offsetY } = computeFitRect(vw, vh, cw, ch, mode);
 
   const rawX = mirror ? 1 - pt.x : pt.x;
   return {
@@ -425,9 +426,9 @@ export function App() {
 
         fgCtx.clearRect(0, 0, cw, ch);
         fgCtx.globalCompositeOperation = "source-over";
-        drawCoverVideo(fgCtx, video, cw, ch, mirror);
+        drawFitVideo(fgCtx, video, cw, ch, mirror);
         fgCtx.globalCompositeOperation = "destination-in";
-        drawCoverVideo(fgCtx, maskCanvas, cw, ch, mirror);
+        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror);
         fgCtx.globalCompositeOperation = "source-over";
         hasCachedFg = true;
       }
@@ -458,7 +459,7 @@ export function App() {
           hasCachedFg = false;
         }
         if (recorderRef.current?.isRecording) {
-          drawCoverVideo(ctx, video, cw, ch, mirrorRef.current);
+          drawFitVideo(ctx, video, cw, ch, mirrorRef.current);
         } else {
           ctx.clearRect(0, 0, cw, ch);
         }
@@ -585,7 +586,7 @@ export function App() {
       if (ctx) {
         ctx.save();
         ctx.globalCompositeOperation = "destination-over";
-        drawCoverVideo(ctx, video, canvas.width, canvas.height, mirrorRef.current);
+        drawFitVideo(ctx, video, canvas.width, canvas.height, mirrorRef.current);
         ctx.restore();
       }
     }
