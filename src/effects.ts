@@ -311,22 +311,36 @@ export class EffectsEngine {
   }
 
   private createLaserBeams(): LaserBeam[] {
-    // 4 spotlight utama + 4 sinar laser cepat agar terasa hidup seperti lampu disko
-    const mainAngles = [-Math.PI * 0.86, -Math.PI * 0.64, -Math.PI * 0.36, -Math.PI * 0.14];
+    // 6 spotlight utama lebar (mengipas penuh termasuk samping bahu) + 6 sinar laser cepat multi-warna
+    const mainAngles = [
+      -Math.PI * 1.04,
+      -Math.PI * 0.88,
+      -Math.PI * 0.68,
+      -Math.PI * 0.32,
+      -Math.PI * 0.12,
+      Math.PI * 0.04,
+    ];
     const mainBeams = mainAngles.map((baseAngle, i) => ({
       baseAngle,
-      sweepSpeed: (1.5 + i * 0.22) * (i % 2 === 0 ? 1 : -1),
-      sweepAmp: 0.22,
-      width: 0.09,
-      phase: i * 1.3,
+      sweepSpeed: (1.6 + i * 0.2) * (i % 2 === 0 ? 1 : -1),
+      sweepAmp: 0.24,
+      width: 0.105,
+      phase: i * 1.15,
     }));
-    const accentAngles = [-Math.PI * 0.78, -Math.PI * 0.56, -Math.PI * 0.44, -Math.PI * 0.22];
+    const accentAngles = [
+      -Math.PI * 0.96,
+      -Math.PI * 0.78,
+      -Math.PI * 0.58,
+      -Math.PI * 0.42,
+      -Math.PI * 0.22,
+      -Math.PI * 0.04,
+    ];
     const accentBeams = accentAngles.map((baseAngle, i) => ({
       baseAngle,
-      sweepSpeed: (2.6 + i * 0.3) * (i % 2 === 0 ? -1 : 1),
-      sweepAmp: 0.28,
-      width: 0.025,
-      phase: i * 1.9 + 0.7,
+      sweepSpeed: (2.8 + i * 0.28) * (i % 2 === 0 ? -1 : 1),
+      sweepAmp: 0.32,
+      width: 0.028,
+      phase: i * 1.7 + 0.6,
     }));
     return [...mainBeams, ...accentBeams];
   }
@@ -550,37 +564,39 @@ export class EffectsEngine {
     }
     mainHue = mainHue % 360;
 
-    const beat = 0.84 + 0.16 * Math.sin(fx.elapsed * 8.2);
+    const beat = 0.82 + 0.18 * Math.sin(fx.elapsed * 9.0);
+    const strobe = 0.85 + 0.15 * Math.sin(fx.elapsed * 18.0);
 
-    // Latar ruangan meredup dengan bias warna disko aktif
-    ctx.fillStyle = `hsla(${mainHue}, 52%, 9%, ${0.64 * alpha})`;
+    // Latar ruangan meredup pekat agar sorot neon kontras maksimal
+    ctx.fillStyle = `hsla(${mainHue}, 62%, 6%, ${0.74 * alpha})`;
     ctx.fillRect(0, 0, w, h);
 
     const isPortrait = w < h;
     const originX = w * 0.5;
-    const originY = isPortrait ? h * 0.58 : h * 0.68;
-    const reach = Math.hypot(w, h) * 1.15;
+    const originY = isPortrait ? h * 0.56 : h * 0.66;
+    const reach = Math.hypot(w, h) * 1.2;
 
     ctx.globalCompositeOperation = "lighter";
 
-    // Pijar sumber cahaya pusat berdenyut mengikuti beat
-    const coreRadius = Math.min(w, h) * 0.24 * beat;
+    // Pijar sumber cahaya pusat lebar berdenyut mengikuti beat
+    const coreRadius = Math.min(w, h) * 0.38 * beat;
     const coreGrad = ctx.createRadialGradient(originX, originY, 2, originX, originY, coreRadius);
-    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.95 * alpha})`);
-    coreGrad.addColorStop(0.28, `hsla(${mainHue}, 100%, 72%, ${0.78 * alpha * beat})`);
-    coreGrad.addColorStop(0.65, `hsla(${(mainHue + 28) % 360}, 95%, 52%, ${0.26 * alpha})`);
+    coreGrad.addColorStop(0, `rgba(255, 255, 255, ${0.98 * alpha})`);
+    coreGrad.addColorStop(0.24, `hsla(${mainHue}, 100%, 74%, ${0.84 * alpha * beat})`);
+    coreGrad.addColorStop(0.58, `hsla(${(mainHue + 52) % 360}, 98%, 54%, ${0.36 * alpha})`);
     coreGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
     ctx.arc(originX, originY, coreRadius, 0, Math.PI * 2);
     ctx.fill();
 
-    // Berkas spotlight & sinar laser menyapu aktif
+    // Berkas spotlight & sinar laser menyapu multi-warna dari pusat belakang badan
     for (let i = 0; i < fx.particles.length; i++) {
       const beam = fx.particles[i];
-      const isAccent = i >= 4;
+      const isAccent = i >= 6;
       const angle = beam.baseAngle + Math.sin(fx.elapsed * beam.sweepSpeed + beam.phase) * beam.sweepAmp;
-      const beamHue = isAccent ? (mainHue + 34) % 360 : mainHue;
+      const hueShift = isAccent ? 165 : (i % 3) * 48;
+      const beamHue = (mainHue + hueShift) % 360;
       const spread = beam.width;
 
       const x1 = originX + Math.cos(angle - spread) * reach;
@@ -589,8 +605,8 @@ export class EffectsEngine {
       const y2 = originY + Math.sin(angle + spread) * reach;
 
       const fanGrad = ctx.createLinearGradient(originX, originY, (x1 + x2) * 0.5, (y1 + y2) * 0.5);
-      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 74%, ${(isAccent ? 0.44 : 0.36) * alpha * beat})`);
-      fanGrad.addColorStop(0.5, `hsla(${beamHue}, 95%, 58%, ${(isAccent ? 0.2 : 0.14) * alpha})`);
+      fanGrad.addColorStop(0, `hsla(${beamHue}, 100%, 76%, ${(isAccent ? 0.52 : 0.44) * alpha * beat})`);
+      fanGrad.addColorStop(0.48, `hsla(${beamHue}, 98%, 58%, ${(isAccent ? 0.24 : 0.18) * alpha})`);
       fanGrad.addColorStop(1, `hsla(${beamHue}, 95%, 50%, 0.02)`);
 
       ctx.fillStyle = fanGrad;
@@ -608,13 +624,50 @@ export class EffectsEngine {
       ctx.moveTo(originX, originY);
       ctx.lineTo(x2, y2);
 
-      ctx.strokeStyle = `hsla(${beamHue}, 100%, 68%, ${(isAccent ? 0.28 : 0.2) * alpha})`;
-      ctx.lineWidth = isAccent ? 6 : 11;
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 68%, ${(isAccent ? 0.34 : 0.24) * alpha})`;
+      ctx.lineWidth = isAccent ? 7 : 13;
       ctx.stroke();
 
-      ctx.strokeStyle = `hsla(${beamHue}, 100%, 86%, ${(isAccent ? 0.65 : 0.48) * alpha * beat})`;
-      ctx.lineWidth = isAccent ? 2 : 3;
+      ctx.strokeStyle = `hsla(${beamHue}, 100%, 92%, ${(isAccent ? 0.78 : 0.58) * alpha * strobe})`;
+      ctx.lineWidth = isAccent ? 2.4 : 3.2;
       ctx.stroke();
+    }
+
+    // 4 sinar laser menyilang dari sudut atas kiri & kanan seperti lampu panggung konser
+    const cornerSpots = [
+      { sx: w * 0.08, sy: h * 0.02, base: Math.PI * 0.34, amp: 0.24, speed: 2.3, hue: (mainHue + 185) % 360 },
+      { sx: w * 0.08, sy: h * 0.02, base: Math.PI * 0.22, amp: 0.2, speed: -2.9, hue: (mainHue + 55) % 360 },
+      { sx: w * 0.92, sy: h * 0.02, base: Math.PI * 0.66, amp: 0.24, speed: -2.3, hue: (mainHue + 185) % 360 },
+      { sx: w * 0.92, sy: h * 0.02, base: Math.PI * 0.78, amp: 0.2, speed: 2.9, hue: (mainHue + 55) % 360 },
+    ];
+    for (let c = 0; c < cornerSpots.length; c++) {
+      const spot = cornerSpots[c];
+      const ang = spot.base + Math.sin(fx.elapsed * spot.speed + c * 1.4) * spot.amp;
+      const ex = spot.sx + Math.cos(ang) * reach;
+      const ey = spot.sy + Math.sin(ang) * reach;
+
+      ctx.beginPath();
+      ctx.moveTo(spot.sx, spot.sy);
+      ctx.lineTo(ex, ey);
+      ctx.strokeStyle = `hsla(${spot.hue}, 100%, 66%, ${0.28 * alpha * beat})`;
+      ctx.lineWidth = 10;
+      ctx.stroke();
+
+      ctx.strokeStyle = `hsla(${spot.hue}, 100%, 92%, ${0.72 * alpha * strobe})`;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
+
+    // Partikel kilau disko melayang di udara
+    for (let m = 0; m < 14; m++) {
+      const mx = ((Math.sin(m * 19.7 + fx.elapsed * 0.45) * 0.5 + 0.5) * 0.88 + 0.06) * w;
+      const my = ((Math.cos(m * 13.3 + fx.elapsed * 0.38) * 0.5 + 0.5) * 0.72 + 0.08) * h;
+      const twinkle = 0.35 + 0.65 * Math.abs(Math.sin(fx.elapsed * 4.5 + m * 2.1));
+      const mHue = (mainHue + m * 27) % 360;
+      ctx.fillStyle = `hsla(${mHue}, 100%, 82%, ${0.65 * alpha * twinkle})`;
+      ctx.beginPath();
+      ctx.arc(mx, my, 2.2 + (m % 3), 0, Math.PI * 2);
+      ctx.fill();
     }
   }
 
