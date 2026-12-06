@@ -63,12 +63,17 @@ function drawFitVideo(
   cw: number,
   ch: number,
   mirror: boolean,
+  shiftX = 0,
+  shiftY = 0,
 ): void {
   const vw = source instanceof HTMLVideoElement ? source.videoWidth || 1280 : source.width || 1280;
   const vh = source instanceof HTMLVideoElement ? source.videoHeight || 720 : source.height || 720;
   const { drawW, drawH, offsetX, offsetY } = computeFitRect(vw, vh, cw, ch, "cover");
 
   ctx2d.save();
+  if (shiftX !== 0 || shiftY !== 0) {
+    ctx2d.translate(shiftX, shiftY);
+  }
   if (mirror) {
     ctx2d.translate(cw, 0);
     ctx2d.scale(-1, 1);
@@ -409,14 +414,22 @@ export function App() {
         }
 
         const pixels = maskImageDataRef.current.data;
-        for (let i = 0, len = data.length; i < len; i++) {
-          const conf = data[i];
-          const alpha = conf <= 0.35 ? 0 : conf >= 0.72 ? 255 : ((conf - 0.35) * 689) | 0;
-          const idx = i * 4;
-          pixels[idx] = 255;
-          pixels[idx + 1] = 255;
-          pixels[idx + 2] = 255;
-          pixels[idx + 3] = alpha;
+        for (let y = 0; y < mh; y++) {
+          const row = y * mw;
+          const hasY = y > 0 && y < mh - 1;
+          for (let x = 0; x < mw; x++) {
+            const i = row + x;
+            const conf =
+              hasY && x > 0 && x < mw - 1
+                ? (data[i] * 4 + data[i - 1] + data[i + 1] + data[i - mw] + data[i + mw]) * 0.125
+                : data[i];
+            const alpha = conf <= 0.45 ? 0 : conf >= 0.68 ? 255 : ((conf - 0.45) * 1108) | 0;
+            const idx = i * 4;
+            pixels[idx] = 255;
+            pixels[idx + 1] = 255;
+            pixels[idx + 2] = 255;
+            pixels[idx + 3] = alpha;
+          }
         }
         maskCtx.putImageData(maskImageDataRef.current, 0, 0);
         segResult.close?.();
@@ -431,6 +444,16 @@ export function App() {
         drawFitVideo(fgCtx, video, cw, ch, mirror);
         fgCtx.globalCompositeOperation = "destination-in";
         drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror);
+
+        // Garis pembatas halus (rim-light) di tepi siluet agar batas badan dan efek latar rapi
+        const rim = Math.max(2, Math.round(Math.min(cw, ch) * 0.0045));
+        fgCtx.globalCompositeOperation = "destination-over";
+        fgCtx.globalAlpha = 0.24;
+        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, -rim, 0);
+        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, rim, 0);
+        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, 0, -rim);
+        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, 0, rim);
+        fgCtx.globalAlpha = 1;
         fgCtx.globalCompositeOperation = "source-over";
         hasCachedFg = true;
       }
