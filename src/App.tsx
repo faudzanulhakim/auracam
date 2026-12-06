@@ -33,14 +33,14 @@ type BeautyLevel = 0 | 1 | 2;
 
 const BEAUTY_CSS_FILTER: Record<BeautyLevel, string> = {
   0: "none",
-  1: "brightness(1.06) contrast(0.95) saturate(1.06)",
-  2: "brightness(1.1) contrast(0.91) saturate(1.1)",
+  1: "brightness(1.11) contrast(0.92) saturate(1.08) blur(1.2px)",
+  2: "brightness(1.18) contrast(0.87) saturate(1.13) blur(2.2px)",
 };
 
 const BEAUTY_CAPTURE_FILTER: Record<BeautyLevel, string> = {
   0: "none",
-  1: "brightness(1.08) contrast(0.92) saturate(1.08) blur(0.8px)",
-  2: "brightness(1.14) contrast(0.87) saturate(1.12) blur(1.4px)",
+  1: "brightness(1.11) contrast(0.92) saturate(1.08) blur(1.2px)",
+  2: "brightness(1.18) contrast(0.87) saturate(1.13) blur(2.2px)",
 };
 
 const BEAUTY_LABELS: Record<BeautyLevel, string> = {
