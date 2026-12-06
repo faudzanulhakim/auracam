@@ -92,22 +92,6 @@ a:focus-visible {
   transform: scaleX(-1) translateZ(0);
 }
 
-.beauty-glow {
-  position: absolute;
-  inset: 0;
-  z-index: 1;
-  pointer-events: none;
-  transform: translateZ(0);
-}
-
-.beauty-glow.level-1 {
-  background: radial-gradient(circle at 50% 44%, rgba(255, 232, 222, 0.1), rgba(255, 210, 200, 0.03) 72%);
-}
-
-.beauty-glow.level-2 {
-  background: radial-gradient(circle at 50% 44%, rgba(255, 234, 224, 0.16), rgba(255, 210, 200, 0.05) 72%);
-}
-
 #stage {
   position: relative;
   z-index: 2;

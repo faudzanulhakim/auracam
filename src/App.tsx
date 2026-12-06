@@ -33,14 +33,14 @@ type BeautyLevel = 0 | 1 | 2;
 
 const BEAUTY_CSS_FILTER: Record<BeautyLevel, string> = {
   0: "none",
-  1: "brightness(1.11) contrast(0.92) saturate(1.08) blur(1.2px)",
-  2: "brightness(1.18) contrast(0.87) saturate(1.13) blur(2.2px)",
+  1: "brightness(1.06) saturate(1.05)",
+  2: "brightness(1.1) saturate(1.08)",
 };
 
 const BEAUTY_CAPTURE_FILTER: Record<BeautyLevel, string> = {
   0: "none",
-  1: "brightness(1.11) contrast(0.92) saturate(1.08) blur(1.2px)",
-  2: "brightness(1.18) contrast(0.87) saturate(1.13) blur(2.2px)",
+  1: "brightness(1.06) saturate(1.05)",
+  2: "brightness(1.1) saturate(1.08)",
 };
 
 const BEAUTY_LABELS: Record<BeautyLevel, string> = {
@@ -163,6 +163,7 @@ export function App() {
   const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskImageDataRef = useRef<ImageData | null>(null);
+  const beautyCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const mirrorRef = useRef(true);
   const landmarksRef = useRef(false);
@@ -207,6 +208,7 @@ export function App() {
     effectsRef.current = new EffectsEngine();
     fgCanvasRef.current = document.createElement("canvas");
     maskCanvasRef.current = document.createElement("canvas");
+    beautyCanvasRef.current = document.createElement("canvas");
     if (canvasRef.current) {
       recorderRef.current = new CanvasRecorder(canvasRef.current);
     }
@@ -397,6 +399,38 @@ export function App() {
       }
     };
 
+    const drawBeautySmooth = (
+      targetCtx: CanvasRenderingContext2D,
+      video: HTMLVideoElement,
+      cw: number,
+      ch: number,
+      mirror: boolean,
+      level: BeautyLevel,
+    ) => {
+      if (level === 0) return;
+      const beautyCanvas = beautyCanvasRef.current;
+      if (!beautyCanvas) return;
+
+      const bw = 72;
+      const bh = Math.max(40, Math.round((bw * (video.videoHeight || 720)) / (video.videoWidth || 1280)));
+      if (beautyCanvas.width !== bw || beautyCanvas.height !== bh) {
+        beautyCanvas.width = bw;
+        beautyCanvas.height = bh;
+      }
+      const bCtx = beautyCanvas.getContext("2d");
+      if (!bCtx) return;
+
+      bCtx.imageSmoothingEnabled = true;
+      bCtx.drawImage(video, 0, 0, bw, bh);
+
+      targetCtx.save();
+      targetCtx.imageSmoothingEnabled = true;
+      targetCtx.globalCompositeOperation = "source-over";
+      targetCtx.globalAlpha = level === 1 ? 0.48 : 0.7;
+      drawFitVideo(targetCtx, beautyCanvas, cw, ch, mirror);
+      targetCtx.restore();
+    };
+
     const compositePerson = (
       targetCtx: CanvasRenderingContext2D,
       video: HTMLVideoElement,
@@ -465,6 +499,9 @@ export function App() {
         fgCtx.clearRect(0, 0, cw, ch);
         fgCtx.globalCompositeOperation = "source-over";
         drawFitVideo(fgCtx, video, cw, ch, mirror);
+        if (beautyRef.current > 0) {
+          drawBeautySmooth(fgCtx, video, cw, ch, mirror, beautyRef.current);
+        }
         fgCtx.globalCompositeOperation = "destination-in";
         drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror);
 
@@ -516,6 +553,10 @@ export function App() {
           }
         } else {
           ctx.clearRect(0, 0, cw, ch);
+        }
+
+        if (!hasBg && beautyRef.current > 0) {
+          drawBeautySmooth(ctx, video, cw, ch, mirrorRef.current, beautyRef.current);
         }
 
         if (hasBg) {
@@ -712,9 +753,6 @@ export function App() {
         muted
         autoPlay
       />
-      {beautyLevel > 0 && (
-        <div className={`beauty-glow level-${beautyLevel}`} aria-hidden="true" />
-      )}
       <canvas ref={canvasRef} id="stage" aria-label="Tampilan kamera dengan efek reaksi gestur" />
 
       {overlayOpen && (
