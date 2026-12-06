@@ -33,8 +33,8 @@ type BeautyLevel = 0 | 1 | 2;
 
 const BEAUTY_CSS_FILTER: Record<BeautyLevel, string> = {
   0: "none",
-  1: "brightness(1.05) contrast(0.95) saturate(1.05)",
-  2: "brightness(1.09) contrast(0.92) saturate(1.08)",
+  1: "brightness(1.06) contrast(0.93) saturate(1.06) blur(0.45px)",
+  2: "brightness(1.1) contrast(0.89) saturate(1.09) blur(0.85px)",
 };
 
 const BEAUTY_LABELS: Record<BeautyLevel, string> = {
@@ -157,7 +157,6 @@ export function App() {
   const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskImageDataRef = useRef<ImageData | null>(null);
-  const beautyCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const mirrorRef = useRef(true);
   const landmarksRef = useRef(false);
@@ -202,7 +201,6 @@ export function App() {
     effectsRef.current = new EffectsEngine();
     fgCanvasRef.current = document.createElement("canvas");
     maskCanvasRef.current = document.createElement("canvas");
-    beautyCanvasRef.current = document.createElement("canvas");
     if (canvasRef.current) {
       recorderRef.current = new CanvasRecorder(canvasRef.current);
     }
@@ -393,40 +391,6 @@ export function App() {
       }
     };
 
-    const drawBeautyOverlay = (
-      targetCtx: CanvasRenderingContext2D,
-      video: HTMLVideoElement,
-      cw: number,
-      ch: number,
-      mirror: boolean,
-      level: BeautyLevel,
-    ) => {
-      if (level === 0) return;
-      const beautyCanvas = beautyCanvasRef.current;
-      if (!beautyCanvas) return;
-
-      const bw = 96;
-      const bh = Math.max(54, Math.round((bw * (video.videoHeight || 720)) / (video.videoWidth || 1280)));
-      if (beautyCanvas.width !== bw || beautyCanvas.height !== bh) {
-        beautyCanvas.width = bw;
-        beautyCanvas.height = bh;
-      }
-      const bCtx = beautyCanvas.getContext("2d");
-      if (!bCtx) return;
-
-      bCtx.drawImage(video, 0, 0, bw, bh);
-
-      targetCtx.save();
-      targetCtx.globalCompositeOperation = "source-over";
-      targetCtx.globalAlpha = level === 1 ? 0.24 : 0.38;
-      drawFitVideo(targetCtx, beautyCanvas, cw, ch, mirror);
-
-      targetCtx.globalCompositeOperation = "soft-light";
-      targetCtx.globalAlpha = level === 1 ? 0.22 : 0.34;
-      drawFitVideo(targetCtx, beautyCanvas, cw, ch, mirror);
-      targetCtx.restore();
-    };
-
     const compositePerson = (
       targetCtx: CanvasRenderingContext2D,
       video: HTMLVideoElement,
@@ -444,7 +408,7 @@ export function App() {
       const maskCtx = maskCanvas.getContext("2d");
       if (!fgCtx || !maskCtx) return;
 
-      const segIntervalMs = cw < 768 ? 75 : 50;
+      const segIntervalMs = cw < 768 ? 85 : 55;
       if (!hasCachedFg || now - lastSegmentAt >= segIntervalMs || fgCanvas.width !== cw || fgCanvas.height !== ch) {
         lastSegmentAt = now;
         const segResult = segmenter.segmentForVideo(video, now);
@@ -494,16 +458,7 @@ export function App() {
 
         fgCtx.clearRect(0, 0, cw, ch);
         fgCtx.globalCompositeOperation = "source-over";
-        if (beautyRef.current > 0 && "filter" in fgCtx) {
-          fgCtx.filter = BEAUTY_CSS_FILTER[beautyRef.current];
-        }
         drawFitVideo(fgCtx, video, cw, ch, mirror);
-        if ("filter" in fgCtx) {
-          fgCtx.filter = "none";
-        }
-        if (beautyRef.current > 0) {
-          drawBeautyOverlay(fgCtx, video, cw, ch, mirror, beautyRef.current);
-        }
         fgCtx.globalCompositeOperation = "destination-in";
         drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror);
 
@@ -555,10 +510,6 @@ export function App() {
           }
         } else {
           ctx.clearRect(0, 0, cw, ch);
-        }
-
-        if (!hasBg && beautyRef.current > 0) {
-          drawBeautyOverlay(ctx, video, cw, ch, mirrorRef.current, beautyRef.current);
         }
 
         if (hasBg) {
