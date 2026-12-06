@@ -29,25 +29,6 @@ const EFFECT_LIST: { id: EffectType; label: string; gestureTitle: string; gestur
 ];
 
 type StatusKind = "idle" | "loading" | "ready" | "detected";
-type BeautyLevel = 0 | 1 | 2;
-
-const BEAUTY_CSS_FILTER: Record<BeautyLevel, string> = {
-  0: "none",
-  1: "brightness(1.06) saturate(1.05)",
-  2: "brightness(1.1) saturate(1.08)",
-};
-
-const BEAUTY_CAPTURE_FILTER: Record<BeautyLevel, string> = {
-  0: "none",
-  1: "brightness(1.06) saturate(1.05)",
-  2: "brightness(1.1) saturate(1.08)",
-};
-
-const BEAUTY_LABELS: Record<BeautyLevel, string> = {
-  0: "Perhalus wajah: Mati",
-  1: "Perhalus wajah: Halus",
-  2: "Perhalus wajah: Maksimal",
-};
 
 function computeFitRect(
   vw: number,
@@ -163,12 +144,9 @@ export function App() {
   const fgCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskImageDataRef = useRef<ImageData | null>(null);
-  const beautyCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const beautyHalfCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const mirrorRef = useRef(true);
   const landmarksRef = useRef(false);
-  const beautyRef = useRef<BeautyLevel>(0);
   const demoRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
   const recTimerRef = useRef<number | null>(null);
@@ -180,7 +158,6 @@ export function App() {
 
   const [mirrorMode, setMirrorMode] = useState(true);
   const [showLandmarks, setShowLandmarks] = useState(false);
-  const [beautyLevel, setBeautyLevel] = useState<BeautyLevel>(0);
   const [micEnabled, setMicEnabled] = useState(false);
   const [facingMode, setFacingMode] = useState<"user" | "environment">("user");
   const [activeFx, setActiveFx] = useState<EffectType | null>(null);
@@ -198,10 +175,6 @@ export function App() {
   }, [showLandmarks]);
 
   useEffect(() => {
-    beautyRef.current = beautyLevel;
-  }, [beautyLevel]);
-
-  useEffect(() => {
     if (!Object.hasOwn(HTMLElement.prototype, "popover")) {
       const polyfillUrl = "https://unpkg.com/@oddbird/popover-polyfill@latest/dist/popover.min.js";
       import(/* @vite-ignore */ polyfillUrl).catch(() => {});
@@ -209,8 +182,6 @@ export function App() {
     effectsRef.current = new EffectsEngine();
     fgCanvasRef.current = document.createElement("canvas");
     maskCanvasRef.current = document.createElement("canvas");
-    beautyCanvasRef.current = document.createElement("canvas");
-    beautyHalfCanvasRef.current = document.createElement("canvas");
     if (canvasRef.current) {
       recorderRef.current = new CanvasRecorder(canvasRef.current);
     }
@@ -401,56 +372,6 @@ export function App() {
       }
     };
 
-    const drawBeautySmooth = (
-      targetCtx: CanvasRenderingContext2D,
-      video: HTMLVideoElement,
-      cw: number,
-      ch: number,
-      mirror: boolean,
-      level: BeautyLevel,
-    ) => {
-      if (level === 0) return;
-      const beautyCanvas = beautyCanvasRef.current;
-      const halfCanvas = beautyHalfCanvasRef.current;
-      if (!beautyCanvas || !halfCanvas) return;
-
-      const bw = 240;
-      const bh = Math.max(135, Math.round((bw * (video.videoHeight || 720)) / (video.videoWidth || 1280)));
-      const hw = 120;
-      const hh = Math.max(68, Math.round(bh * 0.5));
-
-      if (beautyCanvas.width !== bw || beautyCanvas.height !== bh) {
-        beautyCanvas.width = bw;
-        beautyCanvas.height = bh;
-      }
-      if (halfCanvas.width !== hw || halfCanvas.height !== hh) {
-        halfCanvas.width = hw;
-        halfCanvas.height = hh;
-      }
-
-      const bCtx = beautyCanvas.getContext("2d");
-      const hCtx = halfCanvas.getContext("2d");
-      if (!bCtx || !hCtx) return;
-
-      bCtx.imageSmoothingEnabled = true;
-      bCtx.imageSmoothingQuality = "high";
-      hCtx.imageSmoothingEnabled = true;
-      hCtx.imageSmoothingQuality = "high";
-
-      // Piramida 240 -> 120 -> 240 agar blur halus merata tanpa efek kotak 8-bit
-      bCtx.drawImage(video, 0, 0, bw, bh);
-      hCtx.drawImage(beautyCanvas, 0, 0, hw, hh);
-      bCtx.drawImage(halfCanvas, 0, 0, bw, bh);
-
-      targetCtx.save();
-      targetCtx.imageSmoothingEnabled = true;
-      targetCtx.imageSmoothingQuality = "high";
-      targetCtx.globalCompositeOperation = "source-over";
-      targetCtx.globalAlpha = level === 1 ? 0.32 : 0.48;
-      drawFitVideo(targetCtx, beautyCanvas, cw, ch, mirror);
-      targetCtx.restore();
-    };
-
     const compositePerson = (
       targetCtx: CanvasRenderingContext2D,
       video: HTMLVideoElement,
@@ -519,9 +440,6 @@ export function App() {
         fgCtx.clearRect(0, 0, cw, ch);
         fgCtx.globalCompositeOperation = "source-over";
         drawFitVideo(fgCtx, video, cw, ch, mirror);
-        if (beautyRef.current > 0) {
-          drawBeautySmooth(fgCtx, video, cw, ch, mirror, beautyRef.current);
-        }
         fgCtx.globalCompositeOperation = "destination-in";
         drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror);
 
@@ -564,19 +482,9 @@ export function App() {
           hasCachedFg = false;
         }
         if (recorderRef.current?.isRecording) {
-          if (beautyRef.current > 0 && "filter" in ctx) {
-            ctx.filter = BEAUTY_CAPTURE_FILTER[beautyRef.current];
-          }
           drawFitVideo(ctx, video, cw, ch, mirrorRef.current);
-          if ("filter" in ctx) {
-            ctx.filter = "none";
-          }
         } else {
           ctx.clearRect(0, 0, cw, ch);
-        }
-
-        if (!hasBg && beautyRef.current > 0) {
-          drawBeautySmooth(ctx, video, cw, ch, mirrorRef.current, beautyRef.current);
         }
 
         if (hasBg) {
@@ -681,22 +589,6 @@ export function App() {
     }
   };
 
-  const cycleBeauty = () => {
-    const next = ((beautyLevel + 1) % 3) as BeautyLevel;
-    setBeautyLevel(next);
-    setStatusKind(next > 0 ? "detected" : demoRef.current || mediaStreamRef.current ? "ready" : "idle");
-    setStatusText(BEAUTY_LABELS[next]);
-    window.setTimeout(() => {
-      if (!demoRef.current && mediaStreamRef.current) {
-        setStatusKind("ready");
-        setStatusText("Siap. Tunjukkan gestur");
-      } else if (demoRef.current) {
-        setStatusKind("ready");
-        setStatusText("Mode Demo · pilih efek");
-      }
-    }, 1600);
-  };
-
   const flipCamera = async () => {
     const next = facingMode === "user" ? "environment" : "user";
     setFacingMode(next);
@@ -717,9 +609,6 @@ export function App() {
       if (ctx) {
         ctx.save();
         ctx.globalCompositeOperation = "destination-over";
-        if (beautyRef.current > 0 && "filter" in ctx) {
-          ctx.filter = BEAUTY_CAPTURE_FILTER[beautyRef.current];
-        }
         drawFitVideo(ctx, video, canvas.width, canvas.height, mirrorRef.current);
         ctx.restore();
       }
@@ -768,7 +657,6 @@ export function App() {
         ref={videoRef}
         id="camera-feed"
         className={mirrorMode ? "is-mirrored" : undefined}
-        style={beautyLevel > 0 ? { filter: BEAUTY_CSS_FILTER[beautyLevel] } : undefined}
         playsInline
         muted
         autoPlay
@@ -811,22 +699,6 @@ export function App() {
         </div>
 
         <div className="hud-actions">
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={BEAUTY_LABELS[beautyLevel]}
-            aria-pressed={beautyLevel > 0}
-            title={BEAUTY_LABELS[beautyLevel]}
-            onClick={cycleBeauty}
-          >
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z" />
-              <path d="M20 3v4" />
-              <path d="M22 5h-4" />
-            </svg>
-            {beautyLevel > 0 && <span className="icon-badge">{beautyLevel}</span>}
-          </button>
-
           <button
             type="button"
             className="icon-btn"

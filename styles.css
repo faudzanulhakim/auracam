@@ -301,20 +301,8 @@ a:focus-visible {
 }
 
 .icon-btn {
-  position: relative;
   width: var(--target-size);
   height: var(--target-size);
-}
-
-.icon-badge {
-  position: absolute;
-  top: 2px;
-  right: 3px;
-  font-family: var(--font-mono);
-  font-size: 0.62rem;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--accent-gold);
 }
 
 .pill-btn {
