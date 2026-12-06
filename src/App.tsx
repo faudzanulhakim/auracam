@@ -98,29 +98,6 @@ function mapVideoPointToCanvas(
     y: (offsetY + pt.y * drawH) / ch,
   };
 }
-function drawDemoBackdrop(ctx2d: CanvasRenderingContext2D, cw: number, ch: number, nowSec: number): void {
-  const grad = ctx2d.createLinearGradient(0, 0, cw, ch);
-  grad.addColorStop(0, "#151923");
-  grad.addColorStop(0.55, "#1f2433");
-  grad.addColorStop(1, "#0d0f15");
-  ctx2d.fillStyle = grad;
-  ctx2d.fillRect(0, 0, cw, ch);
-
-  const pulse = 0.5 + 0.5 * Math.sin(nowSec * 1.4);
-  const orb = ctx2d.createRadialGradient(
-    cw * 0.5,
-    ch * 0.48,
-    10,
-    cw * 0.5,
-    ch * 0.48,
-    Math.min(cw, ch) * 0.42,
-  );
-  orb.addColorStop(0, `rgba(255, 255, 255, ${0.07 + pulse * 0.03})`);
-  orb.addColorStop(1, "rgba(255, 255, 255, 0)");
-  ctx2d.fillStyle = orb;
-  ctx2d.fillRect(0, 0, cw, ch);
-}
-
 function formatDuration(ms: number): string {
   const totalSec = Math.floor(ms / 1000);
   const min = String(Math.floor(totalSec / 60)).padStart(2, "0");
@@ -147,7 +124,6 @@ export function App() {
 
   const mirrorRef = useRef(true);
   const landmarksRef = useRef(false);
-  const demoRef = useRef(false);
   const toastTimerRef = useRef<number | null>(null);
   const recTimerRef = useRef<number | null>(null);
 
@@ -203,12 +179,9 @@ export function App() {
 
       if (!fromGesture) {
         window.setTimeout(() => {
-          if (!demoRef.current && mediaStreamRef.current) {
+          if (mediaStreamRef.current) {
             setStatusKind("ready");
             setStatusText("Siap. Tunjukkan gestur");
-          } else if (demoRef.current) {
-            setStatusKind("ready");
-            setStatusText("Mode Demo · pilih efek");
           }
           setActiveFx(null);
         }, 1800);
@@ -274,7 +247,6 @@ export function App() {
   const startCamera = useCallback(
     async (targetFacing: "user" | "environment" = facingMode) => {
       setStateNote("");
-      demoRef.current = false;
       mediaStreamRef.current?.getTracks().forEach((t) => t.stop());
       mediaStreamRef.current = null;
 
@@ -322,10 +294,10 @@ export function App() {
         setOverlayOpen(true);
         setStateNote(
           isInsecure
-            ? "Browser ponsel mewajibkan HTTPS untuk akses kamera. Buka lewat link HTTPS atau pakai Mode Demo."
+            ? "Browser ponsel mewajibkan HTTPS untuk akses kamera. Buka lewat link HTTPS."
             : errorName === "NotAllowedError"
-              ? "Akses kamera belum diizinkan. Buka izin kamera di browser atau pakai Mode Demo."
-              : "Kamera perangkat tidak terbaca. Anda masih bisa mencoba Mode Demo.",
+              ? "Akses kamera belum diizinkan. Izinkan akses kamera di pengaturan browser lalu coba lagi."
+              : "Kamera perangkat tidak terbaca. Pastikan kamera tidak dipakai aplikasi lain.",
         );
         return;
       }
@@ -341,13 +313,6 @@ export function App() {
     },
     [facingMode, loadModels],
   );
-
-  const startDemoMode = useCallback(() => {
-    demoRef.current = true;
-    setOverlayOpen(false);
-    setStatusKind("ready");
-    setStatusText("Mode Demo · pilih efek");
-  }, []);
 
   useEffect(() => {
     let rafId = 0;
@@ -480,7 +445,7 @@ export function App() {
       const ch = canvas.height;
       const hasBg = effects.hasBackgroundEffects();
 
-      if (!demoRef.current && video && video.readyState >= 2) {
+      if (video && video.readyState >= 2) {
         if (video.currentTime < lastVideoTime) {
           hasCachedFg = false;
         }
@@ -563,10 +528,7 @@ export function App() {
           ctx.restore();
         }
       } else {
-        drawDemoBackdrop(ctx, cw, ch, now / 1000);
-        if (hasBg) {
-          effects.drawBackground(ctx, cw, ch);
-        }
+        ctx.clearRect(0, 0, cw, ch);
       }
 
       effects.drawForeground(ctx, cw, ch, dt);
@@ -602,9 +564,7 @@ export function App() {
     const next = facingMode === "user" ? "environment" : "user";
     setFacingMode(next);
     setMirrorMode(next === "user");
-    if (!demoRef.current) {
-      await startCamera(next);
-    }
+    await startCamera(next);
   };
 
   const takePhoto = async () => {
@@ -613,7 +573,7 @@ export function App() {
     const recorder = recorderRef.current;
     if (!canvas || !recorder) return;
 
-    if (!demoRef.current && video && video.readyState >= 2) {
+    if (video && video.readyState >= 2) {
       const ctx = canvas.getContext("2d");
       if (ctx) {
         ctx.save();
@@ -683,9 +643,6 @@ export function App() {
             <div className="state-actions">
               <button type="button" className="btn-primary" onClick={() => startCamera()}>
                 Buka Kamera
-              </button>
-              <button type="button" className="btn-secondary" onClick={startDemoMode}>
-                Mode Demo
               </button>
             </div>
             {stateNote && <p className="state-note">{stateNote}</p>}
