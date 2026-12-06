@@ -164,6 +164,7 @@ export function App() {
   const maskCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const maskImageDataRef = useRef<ImageData | null>(null);
   const beautyCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const beautyHalfCanvasRef = useRef<HTMLCanvasElement | null>(null);
 
   const mirrorRef = useRef(true);
   const landmarksRef = useRef(false);
@@ -209,6 +210,7 @@ export function App() {
     fgCanvasRef.current = document.createElement("canvas");
     maskCanvasRef.current = document.createElement("canvas");
     beautyCanvasRef.current = document.createElement("canvas");
+    beautyHalfCanvasRef.current = document.createElement("canvas");
     if (canvasRef.current) {
       recorderRef.current = new CanvasRecorder(canvasRef.current);
     }
@@ -409,24 +411,42 @@ export function App() {
     ) => {
       if (level === 0) return;
       const beautyCanvas = beautyCanvasRef.current;
-      if (!beautyCanvas) return;
+      const halfCanvas = beautyHalfCanvasRef.current;
+      if (!beautyCanvas || !halfCanvas) return;
 
-      const bw = 72;
-      const bh = Math.max(40, Math.round((bw * (video.videoHeight || 720)) / (video.videoWidth || 1280)));
+      const bw = 240;
+      const bh = Math.max(135, Math.round((bw * (video.videoHeight || 720)) / (video.videoWidth || 1280)));
+      const hw = 120;
+      const hh = Math.max(68, Math.round(bh * 0.5));
+
       if (beautyCanvas.width !== bw || beautyCanvas.height !== bh) {
         beautyCanvas.width = bw;
         beautyCanvas.height = bh;
       }
+      if (halfCanvas.width !== hw || halfCanvas.height !== hh) {
+        halfCanvas.width = hw;
+        halfCanvas.height = hh;
+      }
+
       const bCtx = beautyCanvas.getContext("2d");
-      if (!bCtx) return;
+      const hCtx = halfCanvas.getContext("2d");
+      if (!bCtx || !hCtx) return;
 
       bCtx.imageSmoothingEnabled = true;
+      bCtx.imageSmoothingQuality = "high";
+      hCtx.imageSmoothingEnabled = true;
+      hCtx.imageSmoothingQuality = "high";
+
+      // Piramida 240 -> 120 -> 240 agar blur halus merata tanpa efek kotak 8-bit
       bCtx.drawImage(video, 0, 0, bw, bh);
+      hCtx.drawImage(beautyCanvas, 0, 0, hw, hh);
+      bCtx.drawImage(halfCanvas, 0, 0, bw, bh);
 
       targetCtx.save();
       targetCtx.imageSmoothingEnabled = true;
+      targetCtx.imageSmoothingQuality = "high";
       targetCtx.globalCompositeOperation = "source-over";
-      targetCtx.globalAlpha = level === 1 ? 0.48 : 0.7;
+      targetCtx.globalAlpha = level === 1 ? 0.32 : 0.48;
       drawFitVideo(targetCtx, beautyCanvas, cw, ch, mirror);
       targetCtx.restore();
     };
