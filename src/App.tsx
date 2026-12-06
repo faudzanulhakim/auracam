@@ -33,8 +33,14 @@ type BeautyLevel = 0 | 1 | 2;
 
 const BEAUTY_CSS_FILTER: Record<BeautyLevel, string> = {
   0: "none",
-  1: "brightness(1.06) contrast(0.93) saturate(1.06) blur(0.45px)",
-  2: "brightness(1.1) contrast(0.89) saturate(1.09) blur(0.85px)",
+  1: "brightness(1.06) contrast(0.95) saturate(1.06)",
+  2: "brightness(1.1) contrast(0.91) saturate(1.1)",
+};
+
+const BEAUTY_CAPTURE_FILTER: Record<BeautyLevel, string> = {
+  0: "none",
+  1: "brightness(1.08) contrast(0.92) saturate(1.08) blur(0.8px)",
+  2: "brightness(1.14) contrast(0.87) saturate(1.12) blur(1.4px)",
 };
 
 const BEAUTY_LABELS: Record<BeautyLevel, string> = {
@@ -502,7 +508,7 @@ export function App() {
         }
         if (recorderRef.current?.isRecording) {
           if (beautyRef.current > 0 && "filter" in ctx) {
-            ctx.filter = BEAUTY_CSS_FILTER[beautyRef.current];
+            ctx.filter = BEAUTY_CAPTURE_FILTER[beautyRef.current];
           }
           drawFitVideo(ctx, video, cw, ch, mirrorRef.current);
           if ("filter" in ctx) {
@@ -651,7 +657,7 @@ export function App() {
         ctx.save();
         ctx.globalCompositeOperation = "destination-over";
         if (beautyRef.current > 0 && "filter" in ctx) {
-          ctx.filter = BEAUTY_CSS_FILTER[beautyRef.current];
+          ctx.filter = BEAUTY_CAPTURE_FILTER[beautyRef.current];
         }
         drawFitVideo(ctx, video, canvas.width, canvas.height, mirrorRef.current);
         ctx.restore();
@@ -706,6 +712,9 @@ export function App() {
         muted
         autoPlay
       />
+      {beautyLevel > 0 && (
+        <div className={`beauty-glow level-${beautyLevel}`} aria-hidden="true" />
+      )}
       <canvas ref={canvasRef} id="stage" aria-label="Tampilan kamera dengan efek reaksi gestur" />
 
       {overlayOpen && (
