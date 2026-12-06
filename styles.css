@@ -92,12 +92,6 @@ a:focus-visible {
   transform: scaleX(-1) translateZ(0);
 }
 
-@media (orientation: portrait) {
-  #camera-feed {
-    object-fit: contain;
-  }
-}
-
 #stage {
   position: relative;
   z-index: 2;

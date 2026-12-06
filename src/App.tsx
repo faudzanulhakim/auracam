@@ -66,8 +66,7 @@ function drawFitVideo(
 ): void {
   const vw = source instanceof HTMLVideoElement ? source.videoWidth || 1280 : source.width || 1280;
   const vh = source instanceof HTMLVideoElement ? source.videoHeight || 720 : source.height || 720;
-  const mode = ch > cw ? "contain" : "cover";
-  const { drawW, drawH, offsetX, offsetY } = computeFitRect(vw, vh, cw, ch, mode);
+  const { drawW, drawH, offsetX, offsetY } = computeFitRect(vw, vh, cw, ch, "cover");
 
   ctx2d.save();
   if (mirror) {
@@ -86,8 +85,7 @@ function mapVideoPointToCanvas(
   ch: number,
   mirror: boolean,
 ): NormalizedPoint {
-  const mode = ch > cw ? "contain" : "cover";
-  const { drawW, drawH, offsetX, offsetY } = computeFitRect(vw, vh, cw, ch, mode);
+  const { drawW, drawH, offsetX, offsetY } = computeFitRect(vw, vh, cw, ch, "cover");
 
   const rawX = mirror ? 1 - pt.x : pt.x;
   return {
@@ -282,13 +280,17 @@ export function App() {
           throw new Error("HTTPS_REQUIRED");
         }
         const isPortraitScreen = window.innerHeight > window.innerWidth;
+        const targetAspect = isPortraitScreen
+          ? Math.max(0.45, Math.min(0.75, window.innerWidth / window.innerHeight))
+          : 16 / 9;
         let stream: MediaStream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
             video: {
               facingMode: { ideal: targetFacing },
+              aspectRatio: { ideal: targetAspect },
               width: { ideal: isPortraitScreen ? 720 : 1280 },
-              height: { ideal: isPortraitScreen ? 960 : 720 },
+              height: { ideal: isPortraitScreen ? 1280 : 720 },
             },
             audio: false,
           });
