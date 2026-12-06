@@ -353,6 +353,7 @@ export function App() {
     let rafId = 0;
     let lastFrameTime = performance.now();
     let lastVideoTime = -1;
+    let lastSegVideoTime = -1;
     let lastDetectAt = 0;
     let lastSegmentAt = 0;
     let hasCachedFg = false;
@@ -362,8 +363,7 @@ export function App() {
 
     const resizeCanvas = (canvas: HTMLCanvasElement) => {
       const rect = canvas.getBoundingClientRect();
-      const maxDpr = rect.width >= 900 ? 1 : 1.25;
-      const dpr = Math.min(window.devicePixelRatio || 1, maxDpr);
+      const dpr = 1;
       const w = Math.max(1, Math.round(rect.width * dpr));
       const h = Math.max(1, Math.round(rect.height * dpr));
       if (canvas.width !== w || canvas.height !== h) {
@@ -379,25 +379,29 @@ export function App() {
       ch: number,
       mirror: boolean,
       now: number,
-    ) => {
+    ): boolean => {
       const segmenter = imageSegmenterRef.current;
       const fgCanvas = fgCanvasRef.current;
       const maskCanvas = maskCanvasRef.current;
-      if (!segmenter || !fgCanvas || !maskCanvas) return;
+      if (!segmenter || !fgCanvas || !maskCanvas) return false;
 
       const fgCtx = fgCanvas.getContext("2d");
       const maskCtx = maskCanvas.getContext("2d");
-      if (!fgCtx || !maskCtx) return;
+      if (!fgCtx || !maskCtx) return false;
 
-      const segIntervalMs = cw < 768 ? 85 : 55;
-      if (!hasCachedFg || now - lastSegmentAt >= segIntervalMs || fgCanvas.width !== cw || fgCanvas.height !== ch) {
+      let didSegment = false;
+      const segIntervalMs = cw < 768 ? 95 : 55;
+      const videoChanged = video.currentTime !== lastSegVideoTime;
+      if (!hasCachedFg || (videoChanged && now - lastSegmentAt >= segIntervalMs) || fgCanvas.width !== cw || fgCanvas.height !== ch) {
         lastSegmentAt = now;
+        lastSegVideoTime = video.currentTime;
+        didSegment = true;
         const segResult = segmenter.segmentForVideo(video, now);
         const masks = segResult?.confidenceMasks;
         if (!masks || masks.length === 0) {
           segResult.close?.();
           if (hasCachedFg) targetCtx.drawImage(fgCanvas, 0, 0);
-          return;
+          return didSegment;
         }
 
         const mask = masks.length > 1 ? masks[1] : masks[0];
@@ -446,17 +450,16 @@ export function App() {
         // Garis pembatas halus (rim-light) di tepi siluet agar batas badan dan efek latar rapi
         const rim = Math.max(2, Math.round(Math.min(cw, ch) * 0.0045));
         fgCtx.globalCompositeOperation = "destination-over";
-        fgCtx.globalAlpha = 0.24;
-        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, -rim, 0);
-        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, rim, 0);
-        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, 0, -rim);
-        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, 0, rim);
+        fgCtx.globalAlpha = 0.34;
+        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, -rim, -rim);
+        drawFitVideo(fgCtx, maskCanvas, cw, ch, mirror, rim, rim);
         fgCtx.globalAlpha = 1;
         fgCtx.globalCompositeOperation = "source-over";
         hasCachedFg = true;
       }
 
       targetCtx.drawImage(fgCanvas, 0, 0);
+      return didSegment;
     };
 
     const loop = (now: number) => {
@@ -487,17 +490,23 @@ export function App() {
           ctx.clearRect(0, 0, cw, ch);
         }
 
+        let didSegment = false;
         if (hasBg) {
           effects.drawBackground(ctx, cw, ch);
           try {
-            compositePerson(ctx, video, cw, ch, mirrorRef.current, now);
+            didSegment = compositePerson(ctx, video, cw, ch, mirrorRef.current, now);
           } catch {
             // Abaikan error segmentasi frame tunggal agar loop tidak berhenti
           }
         }
 
-        const detectIntervalMs = cw < 768 ? 80 : 90;
-        if (handLandmarkerRef.current && video.currentTime !== lastVideoTime && now - lastDetectAt >= detectIntervalMs) {
+        const detectIntervalMs = cw < 768 ? 105 : 85;
+        if (
+          !didSegment &&
+          handLandmarkerRef.current &&
+          video.currentTime !== lastVideoTime &&
+          now - lastDetectAt >= detectIntervalMs
+        ) {
           lastVideoTime = video.currentTime;
           lastDetectAt = now;
           try {

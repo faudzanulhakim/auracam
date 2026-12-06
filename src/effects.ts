@@ -380,12 +380,12 @@ export class EffectsEngine {
       cy: rand(0.16, 0.46),
       delay: i < 9 ? i * 0.3 : 2.7 + (i - 9) * 0.14,
       hue: hues[i % hues.length],
-      sparks: Array.from({ length: 84 }, (__, j) => {
-        const isInner = j >= 54;
+      sparks: Array.from({ length: 52 }, (__, j) => {
+        const isInner = j >= 34;
         return {
-          angle: ((j % 54) / (isInner ? 30 : 54)) * Math.PI * 2 + rand(-0.06, 0.06),
+          angle: ((j % 34) / (isInner ? 18 : 34)) * Math.PI * 2 + rand(-0.06, 0.06),
           speed: isInner ? rand(0.16, 0.28) : rand(0.32, 0.58),
-          size: isInner ? rand(2.6, 4.2) : rand(3.2, 5.4),
+          size: isInner ? rand(2.8, 4.4) : rand(3.5, 5.6),
           hueOffset: isInner ? 150 + rand(-18, 18) : rand(-18, 18),
         };
       }),
@@ -815,17 +815,8 @@ export class EffectsEngine {
         const py = by + Math.sin(s.angle) * distPrev + tailGravity;
         const hue = (burst.hue + s.hueOffset + 360) % 360;
 
-        if (j % 2 === 0 && t < 1.3) {
-          ctx.strokeStyle = `hsla(${hue}, 100%, 62%, ${burstAlpha * 0.25 * flicker})`;
-          ctx.lineWidth = s.size * 2.2;
-          ctx.beginPath();
-          ctx.moveTo(px, py);
-          ctx.lineTo(sx, sy);
-          ctx.stroke();
-        }
-
         ctx.strokeStyle = `hsla(${hue}, 100%, 76%, ${burstAlpha * 0.92 * flicker})`;
-        ctx.lineWidth = s.size;
+        ctx.lineWidth = s.size * 1.2;
         ctx.beginPath();
         ctx.moveTo(px, py);
         ctx.lineTo(sx, sy);
