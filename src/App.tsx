@@ -285,18 +285,16 @@ export function App() {
           throw new Error("HTTPS_REQUIRED");
         }
         const isPortraitScreen = window.innerHeight > window.innerWidth;
-        const targetAspect = isPortraitScreen
-          ? Math.max(0.45, Math.min(0.75, window.innerWidth / window.innerHeight))
-          : 16 / 9;
         let stream: MediaStream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({
-            video: {
-              facingMode: { ideal: targetFacing },
-              aspectRatio: { ideal: targetAspect },
-              width: { ideal: isPortraitScreen ? 720 : 1280 },
-              height: { ideal: isPortraitScreen ? 1280 : 720 },
-            },
+            video: isPortraitScreen
+              ? { facingMode: { ideal: targetFacing } }
+              : {
+                  facingMode: { ideal: targetFacing },
+                  width: { ideal: 1280 },
+                  height: { ideal: 720 },
+                },
             audio: false,
           });
         } catch {
